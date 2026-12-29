@@ -368,7 +368,10 @@ mod tests {
             .map(|root| root.path.clone())
             .collect::<Vec<_>>();
         assert!(cursor[0].ends_with("Cursor/User/globalStorage/state.vscdb"));
-        assert!(cursor.len() <= 2);
+        assert_eq!(cursor.len(), 2);
+        if OS == agent_hud_agents::Os::Windows {
+            assert_eq!(cursor[1], home.join(".agenthud/data/clients/cursor"));
+        }
         assert!(cursor[1..]
             .iter()
             .all(|path| path.ends_with(Path::new(target::DATA_FOLDER).join("clients/cursor"))));

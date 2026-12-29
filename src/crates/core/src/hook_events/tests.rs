@@ -49,6 +49,18 @@ fn a_cursor_prompt_makes_its_session_run_until_the_stop_hook() {
         at + 5_000,
     ));
     assert_eq!(state(&evidence, at + 6_000), "idle");
+    for (offset, turn, expected) in [(7_000, "g1", "idle"), (8_000, "g2", "running")] {
+        let now = at + offset;
+        evidence.ingest(
+            &[event(
+                "session-observation",
+                now,
+                json!({"state":"running","turnId":turn,"startedAtMs":now}),
+            )],
+            now,
+        );
+        assert_eq!(state(&evidence, now), expected);
+    }
 }
 
 #[test]

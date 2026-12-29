@@ -1,6 +1,34 @@
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, win32 } from "node:path";
+import { parseEnv } from "node:util";
+
+const userInstall = "%LOCALAPPDATA%\\Agent HUD\\Agent HUD.exe";
+
+// NSIS installs for the current user. A local ZIP must name its final copy.
+export function windowsInstallExe(root, env, bundle) {
+  let value = env.AGENT_HUD_INSTALL_EXE;
+  if (value === undefined) {
+    const file = join(root, ".env.install.local");
+    if (bundle) value = userInstall;
+    else if (existsSync(file))
+      value = parseEnv(readFileSync(file, "utf8")).AGENT_HUD_INSTALL_EXE;
+  }
+  if (value === userInstall) return value;
+  const path = value?.replaceAll("/", "\\");
+  if (
+    !path ||
+    !/^[a-z]:\\/i.test(path) ||
+    win32.normalize(path) !== path ||
+    win32.basename(path) !== "Agent HUD.exe" ||
+    /[<>:"|?*\x00-\x1f]|[. ]\\|\\target\\/i.test(path.slice(2))
+  )
+    throw new Error(
+      "Set AGENT_HUD_INSTALL_EXE to an absolute Agent HUD.exe path outside target in the environment or .env.install.local. For a standard per-user installer use --bundle.",
+    );
+  return path;
+}
 
 function buildPaths(root, env) {
   const home = homedir();
@@ -52,5 +80,16 @@ export function checkRelease(root, env, component) {
     const bytes = readFileSync(join(output, name));
     if (markers.some((marker) => bytes.includes(marker)))
       throw new Error(name + " contains a local build path.");
+    if (name === "Agent HUD.exe") {
+      const path = windowsInstallExe(root, env, false);
+      const marker =
+        path === userInstall
+          ? "Agent HUD\\Agent HUD.exe"
+          : createHash("sha256").update(path).digest("hex");
+      if (!bytes.includes(marker))
+        throw new Error(
+          "Agent HUD.exe does not match the selected hook owner.",
+        );
+    }
   }
 }

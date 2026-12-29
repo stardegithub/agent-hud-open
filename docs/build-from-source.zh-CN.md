@@ -16,9 +16,18 @@ pnpm run build:macos -- --bundle
 
 **预览版。** 这个构建正逐项对照原生 Swift 版 [agent-hud-native-open](https://github.com/jazzenchen/agent-hud-native-open)（原 agent-hud-open）的行为，见[对齐清单](parity/README.md)。
 
-**固定安装位置。** 要在设置里安装客户端回调和 HUD 工具，请在构建进程中将 `AGENT_HUD_INSTALL_EXE` 设为安装后可执行文件的绝对路径。构建完成后，将应用复制到该位置并从那里启动。macOS 请指定应用包内的可执行文件。开发构建可不设置此变量。
+## Windows 发布与升级
 
-路径会写入可执行文件。请使用 `target/` 以外的稳定位置，不要将本机路径提交到仓库。分发时应选用不含个人信息的统一安装位置。从其他位置启动的副本无法安装客户端回调或注册 HUD 工具。
+- 本地固定目录部署时，在仓库根目录创建 Git 忽略的 `.env.install.local`，只写一行 `AGENT_HUD_INSTALL_EXE='D:\Apps\Agent HUD\Agent HUD.exe'`，替换为最终路径并保持大小写一致。运行 `pnpm run build:windows`。进程环境变量优先，缺少路径、使用相对路径或指向 `target` 会使发布失败。直接调用 Cargo 或 Tauri 时需显式传入变量。
+- 生成当前用户的 NSIS 安装包时，运行 `pnpm run build:windows -- --bundle`。它忽略本地路径文件，默认绑定 `%LOCALAPPDATA%\Agent HUD\Agent HUD.exe`，自定义目录需在构建进程中显式设置 `AGENT_HUD_INSTALL_EXE`。
+
+发布脚本校验 Windows 主程序的安装位置标记与四个程序的构建路径。自定义安装路径以 SHA-256 摘要写入主程序。升级时备份程序与设置，退出旧 HUD，把同一批次的 `Agent HUD.exe`、`agent-hud-engine.exe`、`agent-hud-mcp.exe` 和 `agent-hud-acp.exe` 放到固定目录，从该目录启动。其他位置的副本不能接管客户端配置。
+
+启动后通过 `hud_snapshot` 核对 `connection.clientHooks` 的 `installable`、`enabled` 和实际使用的客户端状态。关闭自动配置时，缺少的组件需在设置里手动安装。用 Codex 的 `hooks/list` 确认信任，在人工审核模式下用无副作用的命令验证审批往返。用 Cursor 真实读取一个测试文件，核对同一轮的工具事件、结束回调和 Token 入账。单独验证 Grok Build 收发，详见[实机验收](platform-builds.md#windows-machine-acceptance)。
+
+Grok Build 需要分别验证有 JSONL 记录的项目和只有会话 SQLite 索引的项目。发送带不同标记的消息，在第一轮执行时排入第二轮。按消息 ID 调用 `get_replies`，逐条核对回复正文和会话 ID，再次读取应为 `read`。保留客户端原始文件，勿删除 JSONL 来模拟缺失。
+
+调试构建可以不指定安装位置。其他系统仍通过 `AGENT_HUD_INSTALL_EXE` 指定绝对路径，macOS 使用应用包内的可执行文件。
 
 <details>
 <summary><strong>开发</strong></summary>

@@ -161,8 +161,8 @@ pub(super) fn answer(host: &Host<'_>, message: &Message) -> Option<Found> {
     };
     // A completion hook may name the turn its own way (Qoder's `stop-<ms>`),
     // so a turn that began when ours did is ours too.
-    // Grok Build JSONL has no turn timestamps. The prompt above matched the
-    // delivery id or fingerprint after the saved byte offset.
+    // Grok Build matches the delivered prompt after the saved index or byte
+    // offset. The desktop reports turn completion separately.
     let latest = if grok_build {
         ended_at
             .as_ref()

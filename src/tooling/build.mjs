@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { constants } from "node:os";
-import { checkRelease, releaseEnv } from "./windows-release.mjs";
+import {
+  checkRelease,
+  releaseEnv,
+  windowsInstallExe,
+} from "./windows-release.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -161,11 +165,17 @@ export function main(args = process.argv.slice(2)) {
       return 0;
     }
     let env = process.env;
+    const windowsRelease = plan.platform === "windows" && !options.debug;
+    if (windowsRelease && plan.component === "desktop") {
+      env = {
+        ...env,
+        AGENT_HUD_INSTALL_EXE: windowsInstallExe(root, env, plan.bundle),
+      };
+    }
     const target = checkRustHost(options.platform, env, spawnSync);
     process.stdout.write(
       `Building ${options.component} for ${options.platform} (${target}), ${plan.profile}${options.bundle ? ", bundles enabled" : ", executable only"}.\n`,
     );
-    const windowsRelease = plan.platform === "windows" && !options.debug;
     if (windowsRelease) env = releaseEnv(root, env, target);
     const status = executePlan(plan, spawnSync, env);
     if (windowsRelease && status === 0) checkRelease(root, env, plan.component);

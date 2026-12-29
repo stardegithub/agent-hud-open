@@ -72,13 +72,10 @@ qualify desktop focus, display, client, or network behavior.
 
 - Install, launch, quit and relaunch from a path containing spaces and non-ASCII
   characters; check a second launch raises the existing app.
-- Read real Claude/Codex logs. In the public `agent-hud-open` app, verify that
-  hook installation remains unavailable and client settings stay unchanged:
-  its default host does not delegate a canonical hook-owner executable.
-- In the private `agent-hud` app installed at its approved Windows path, enable
-  supported client hooks from Settings, then check running/permission/completed
-  states and CLI session attribution. A copied executable or a build output
-  does not qualify as the hook owner.
+- From the [configured installation](build-from-source.md), check `hud_snapshot` for `connection.clientHooks.installable` and `enabled`, then check each client's row. A copy outside the configured path must not manage client settings. When automatic setup is off, install missing components manually.
+- For Codex, compare the enabled Agent HUD entries awaiting review in `hooks/list` with `accountStatus.unreviewedHooks`, including Windows PowerShell commands. After user review, verify that the entries are trusted. Start a session, submit a prompt and trigger a harmless permission request with the reviewer set to `user`. Verify the decision reaches that turn. Record whether the HUD answered automatically.
+- For Cursor, use an interactive session to read a real test file. Match tool activity, the stop event, and nonzero usage to the same generation and check it is counted once. A headless run may only send `postToolUse`.
+- For Grok Build, test a project with a JSONL transcript and a session with only the Agent Host SQLite index. Send distinct markers with `require_reply`, including a follow-up while the first turn is running. Check `get_replies` for the exact response and session for each message, then check a second read returns `read`. Verify that an unrelated workspace cannot read the session. Keep the desktop's files intact.
 - Configure MCP with the copyable PowerShell command, including a client
   installed through an npm `.cmd` shim; verify requests reach the running app.
 - Try HUD hover, passthrough and dragging with normal and swapped mouse buttons,

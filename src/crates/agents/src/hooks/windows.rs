@@ -178,10 +178,13 @@ fn normalize(handler: &mut Value, source: &str, flag: &str, key: &str) {
     }
     fields.insert(key.into(), json!(format!("'{path}' {flag} {source}")));
 }
+const ENCODED_COMMAND: &str = "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ";
+const SCRIPT_START: &str = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); & '";
+
 fn powershell(executable: &str, flag: &str, source: &str) -> String {
     use base64::Engine;
     let script = format!(
-        "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); & '{}' {flag} {source}",
+        "{SCRIPT_START}{}' {flag} {source}",
         executable.replace('\'', "''")
     );
     let bytes = script
@@ -189,9 +192,42 @@ fn powershell(executable: &str, flag: &str, source: &str) -> String {
         .flat_map(u16::to_le_bytes)
         .collect::<Vec<_>>();
     format!(
-        "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand {}",
+        "{ENCODED_COMMAND}{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
     )
+}
+
+/// Codex reports the active Windows command in hooks/list. Match only a
+/// script our handler would generate, without executing any of its text.
+pub(crate) fn is_powershell_hook(source: &str, command: &str) -> bool {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let Some(bytes) = command
+        .strip_prefix(ENCODED_COMMAND)
+        .and_then(|encoded| STANDARD.decode(encoded).ok())
+    else {
+        return false;
+    };
+    let (pairs, rest) = bytes.as_chunks::<2>();
+    if !rest.is_empty() {
+        return false;
+    }
+    let words: Vec<_> = pairs.iter().copied().map(u16::from_le_bytes).collect();
+    let Ok(script) = String::from_utf16(&words) else {
+        return false;
+    };
+    let Some((path, args)) = script
+        .strip_prefix(SCRIPT_START)
+        .and_then(|s| s.rsplit_once("' "))
+    else {
+        return false;
+    };
+    let Some((flag, client)) = args.split_once(' ') else {
+        return false;
+    };
+    client == source
+        && flag.ends_with("-hook")
+        && windows_hook_handler(source, flag, &path.replace("''", "'"))
+            .is_ok_and(|handler| handler["commandWindows"] == command)
 }
 
 #[cfg(test)]

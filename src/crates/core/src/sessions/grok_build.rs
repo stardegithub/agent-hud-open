@@ -1,4 +1,8 @@
-//! Grok Build writes one JSONL file per session, outside Cursor's editor database.
+//! Read the Agent Host session index or a desktop transcript from the same project.
+mod store;
+#[cfg(test)]
+mod store_tests;
+
 use serde_json::{json, Value};
 use std::{
     fs::File,
@@ -27,16 +31,19 @@ fn project_name(workspace: &str) -> String {
     }
 }
 
-fn transcript(dir: &Path, id: &str, workspace: Option<&str>) -> Option<PathBuf> {
-    let valid = id.len() == 36
+fn valid_session(id: &str) -> bool {
+    id.len() == 36
         && id.bytes().enumerate().all(|(i, b)| {
             if matches!(i, 8 | 13 | 18 | 23) {
                 b == b'-'
             } else {
                 b.is_ascii_hexdigit()
             }
-        });
-    if !valid {
+        })
+}
+
+fn transcript(dir: &Path, id: &str, workspace: Option<&str>) -> Option<PathBuf> {
+    if !valid_session(id) {
         return None;
     }
     let project = match workspace {
@@ -58,11 +65,15 @@ fn transcript(dir: &Path, id: &str, workspace: Option<&str>) -> Option<PathBuf> 
 
 fn message(line: &[u8], offset: u64) -> Option<Value> {
     let row: Value = serde_json::from_slice(line).ok()?;
+    visible_message(&row, &row["message"]["content"], offset)
+}
+
+fn visible_message(row: &Value, content: &Value, offset: u64) -> Option<Value> {
     let role = row["role"].as_str()?;
     if !matches!(role, "assistant" | "user") {
         return None;
     }
-    let items = row["message"]["content"].as_array()?;
+    let items = content.as_array()?;
     let mut text = items
         .iter()
         .filter(|item| item["type"] == "text")
@@ -83,7 +94,10 @@ fn message(line: &[u8], offset: u64) -> Option<Value> {
     }
     let mut value =
         json!({"id":format!("grok-{offset}"),"role":role,"text":text,"isPrompt":role=="user"});
-    if items.iter().any(|item| item["type"] == "tool_use") {
+    if items
+        .iter()
+        .any(|item| matches!(item["type"].as_str(), Some("tool_use" | "tool-call")))
+    {
         value["toolCall"] = json!(true);
     }
     Some(value)
@@ -131,16 +145,30 @@ fn page(file: &mut File, params: &Value) -> std::io::Result<Value> {
     )
 }
 
+fn session_page(dir: &Path, session: &Value, params: &Value) -> Option<Value> {
+    let id = session["id"].as_str()?.strip_prefix("cursor:")?;
+    if !valid_session(id) {
+        return None;
+    }
+    let workspace = session["cwd"].as_str();
+    let cursor = params["messageCursor"].as_u64().unwrap_or(0);
+    // A saved cursor belongs to one source even if the other appears mid-turn.
+    let jsonl = || {
+        let path = transcript(dir, id, workspace)?;
+        page(&mut File::open(path).ok()?, params).ok()
+    };
+    match cursor {
+        0 => store::page(dir, id, workspace, params).or_else(jsonl),
+        store::INDEX_CURSOR.. => store::page(dir, id, workspace, params),
+        _ => jsonl(),
+    }
+}
+
 pub(super) fn add_messages(detail: &mut Value, params: &Value, dir: Option<&Path>) {
     if detail["session"]["evidence"] != "grok-build" {
         return;
     }
-    let page = detail["session"]["id"]
-        .as_str()
-        .and_then(|s| s.strip_prefix("cursor:"))
-        .and_then(|id| transcript(dir?, id, detail["session"]["cwd"].as_str()))
-        .and_then(|path| File::open(path).ok())
-        .and_then(|mut file| page(&mut file, params).ok());
+    let page = dir.and_then(|dir| session_page(dir, &detail["session"], params));
     if let Some(Value::Object(fields)) = page {
         let detail = detail.as_object_mut().expect("session detail");
         detail.remove("messageNotice");

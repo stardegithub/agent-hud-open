@@ -4,6 +4,7 @@
 //! skips it without a word, so its approvals never reach Agent HUD. Codex's
 //! own app-server says which hooks wait (`hooks/list`).
 use crate::hooks::configuration::agent_hud_command;
+use crate::hooks::windows::is_powershell_hook;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -25,10 +26,13 @@ pub(super) fn unreviewed(result: &Value) -> Vec<String> {
     let mut events: Vec<String> = Vec::new();
     for hook in hooks {
         let waits = matches!(hook["trustStatus"].as_str(), Some("untrusted" | "modified"));
-        let ours = hook["command"]
-            .as_str()
-            .is_some_and(|command| agent_hud_command("codex", command));
-        if !waits || !ours || hook["enabled"] == false {
+        if !waits || hook["enabled"] == false {
+            continue;
+        }
+        let ours = hook["command"].as_str().is_some_and(|command| {
+            agent_hud_command("codex", command) || is_powershell_hook("codex", command)
+        });
+        if !ours {
             continue;
         }
         if let Some(event) = hook["eventName"].as_str() {
@@ -47,6 +51,29 @@ mod tests {
 
     fn hook(event: &str, command: &str, trust: &str, enabled: bool) -> serde_json::Value {
         json!({"eventName":event,"command":command,"trustStatus":trust,"enabled":enabled})
+    }
+
+    #[test]
+    fn windows_review_matches_the_encoded_command_returned_by_codex() {
+        let path = r"D:\O'Brien\工具\Agent HUD.exe";
+        let handler = |flag| crate::windows_hook_handler("codex", flag, path).unwrap();
+        let permission = handler("--permission-hook");
+        let origin = handler("--session-origin-hook");
+        let command = permission["commandWindows"].as_str().unwrap();
+        let session = origin["commandWindows"].as_str().unwrap();
+        let result = json!({"data":[{"hooks":[
+            hook("permissionRequest", command, "untrusted", true),
+            hook("sessionStart", session, "modified", true),
+            hook("userPromptSubmit", session, "untrusted", true),
+            hook("disabled", session, "modified", false),
+            hook("trusted", command, "trusted", true),
+            hook("broken", &format!("{command}!"), "untrusted", true),
+            hook("foreign", "powershell.exe -EncodedCommand c3RhbGU=", "untrusted", true),
+        ]}]});
+        assert_eq!(
+            unreviewed(&result),
+            ["permissionRequest", "sessionStart", "userPromptSubmit"]
+        );
     }
 
     #[test]

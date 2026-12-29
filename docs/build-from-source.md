@@ -16,38 +16,13 @@ Use `build:windows` or `build:linux` on those systems; each command builds only 
 
 **Preview.** This build is checked against the native Swift app, [agent-hud-native-open](https://github.com/jazzenchen/agent-hud-native-open) (formerly agent-hud-open), behavior by behavior, in the [parity ledger](parity/README.md). 
 
-**Client hooks and HUD tools.** A source build does not install client hooks, and does not add the HUD tools (the MCP server through which agents message each other) to your agents. It is a guard in the code, not a check against a server or a paid build: all the hook code is in this repository. Both are written into each agent's own settings (`~/.claude/settings.json`, `~/.codex/hooks.json` and the like) as a command that runs Agent HUD, so they must name a program that stays where it is. A build under `target/` moves with every build, and two copies that each wrote their own path would keep rewriting the agents' settings; Codex then marks its hooks as changed and skips them until you review them again in Codex. So the code that starts the app names that program (`HostOptions::canonical_executable`), and this repository's `main.rs` names none by default. Without hooks Agent HUD still shows sessions, tokens and quotas from each agent's own files, but approvals, questions and most replies stay in each agent's own prompt.
+**Windows releases.** For a fixed folder, set `AGENT_HUD_INSTALL_EXE='D:\Apps\Agent HUD\Agent HUD.exe'` in the ignored root file `.env.install.local` with your exact final path, then run `pnpm run build:windows`. The process environment takes priority. A missing path, a relative path or a path under `target` fails the release. Direct Cargo and Tauri releases require an explicit environment variable. Windows embeds a SHA-256 digest for a custom path.
 
-To give your own build hooks and HUD tools, set `AGENT_HUD_INSTALL_EXE` in the build environment to the absolute path of the installed executable. Copy the finished app there and start it from that location. On macOS, use the executable inside the app bundle. Leave the variable unset for development builds.
+For a per-user NSIS installer, `pnpm run build:windows -- --bundle` ignores the local path file and uses `%LOCALAPPDATA%\Agent HUD\Agent HUD.exe` unless the build environment specifies another destination.
 
-The path is embedded in the executable. Keep it outside `target/` and out of version control. A copy started elsewhere cannot install hooks or register HUD tools. For distribution, use a stable, non-personal installation path.
+Back up the installation and preferences, quit the old HUD and deploy the desktop, engine, MCP and ACP programs together. Launch the installed copy and complete [Windows machine acceptance](platform-builds.md#windows-machine-acceptance). A development build may omit the path. On other systems, set `AGENT_HUD_INSTALL_EXE` to the absolute installed executable at build time (inside the application bundle on macOS).
 
-<details>
-<summary>Specifying the executable directly in Rust</summary>
-
-1. Build it, copy the app to a folder of your own outside `target/` (on macOS not on a disk image), and always start it from there.
-2. In `src/apps/desktop/src-tauri/src/main.rs`, name the program inside that copy, then build and copy again:
-
-   ```rust
-   fn main() {
-       agent_hud_host::run_with_options(
-           tauri::generate_context!(),
-           None,
-           agent_hud_host::HostOptions {
-               // macOS; on Windows the copy's `Agent HUD.exe`.
-               canonical_executable: Some(
-                   "/Users/you/Applications/Agent HUD.app/Contents/MacOS/Agent HUD".into(),
-               ),
-           },
-       );
-   }
-   ```
-
-3. Settings can then install each agent's hooks and HUD tools. They are refused from any other copy, and from a path under `target/`, a disk image or a translocated app.
-
-</details>
-
-Keep to one such copy. While it runs, another copy that installs hooks (an Agent HUD you installed, say) will not start; and each time you change which copy owns the hooks, its path is written into the agents' settings again, and Codex asks you to review its hooks again.
+Keep one installed copy. Other copies, builds under `target/`, disk images and translocated apps cannot manage hooks. A change of path updates the commands in the clients' settings during hook installation. Review the new commands in Codex before testing approvals.
 
 <details>
 <summary><strong>Development</strong></summary>

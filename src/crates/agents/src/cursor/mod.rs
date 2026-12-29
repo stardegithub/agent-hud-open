@@ -18,7 +18,7 @@ const HEADERS: Source = Source {
 /// The turn log the `stop` hook appends in Agent HUD's own data folder
 /// (`hooks::turn_log`): `folder`, named after the app's identifier on that
 /// system, or the one `AGENTHUD_DATA_DIR` names. Cursor keeps a turn's tokens
-/// nowhere else on disk. Its hooks run on macOS and Linux only.
+/// nowhere else on disk.
 const fn turn_log(base: Base, folder: &'static [&'static str]) -> Source {
     Source {
         reads_as: "cursor",
@@ -33,7 +33,7 @@ const fn turn_log(base: Base, folder: &'static [&'static str]) -> Source {
     }
 }
 static MAC_SOURCES: [Source; 2] = [HEADERS, turn_log(Base::AppData, &["app.agenthud.mac"])];
-static WINDOWS_SOURCES: [Source; 1] = [HEADERS];
+static WINDOWS_SOURCES: [Source; 2] = [HEADERS, turn_log(Base::Home, &[".agenthud/data"])];
 static LINUX_SOURCES: [Source; 2] = [HEADERS, turn_log(Base::DataHome, &["app.agenthud.linux"])];
 
 // Brings Cursor forward without a session, for one with no folder or cloud id.

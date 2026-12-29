@@ -228,13 +228,18 @@ impl HookEvidence {
             });
         let turn_started = date(&session["liveFacts"]["turnStartedAt"]);
         if let Some(completion) = entry.completion.as_ref().filter(|e| {
+            // A Cursor tool or response hook can arrive after stop for the same generation.
+            let same_generation = session["source"] == "cursor"
+                && session["liveFacts"]["turnId"] == e.data["turnId"]
+                && session["liveFacts"]["delivered"].is_null();
             valid(e, now, 30 * DAY)
-                && (last_event.is_none_or(|at| e.at_ms > at)
+                && (same_generation
+                    || last_event.is_none_or(|at| e.at_ms > at)
                     || (log_event.is_none() && last_event.is_none_or(|at| e.at_ms + 60_000 >= at))
                     // Qoder may write turn.finished just after sending Stop.
                     || (qoder_segment && turn_started.is_some_and(|at| e.at_ms >= at))
                     || session["evidence"] == "completion-hook")
-                && turn_started.is_none_or(|at| e.at_ms >= at)
+                && (same_generation || turn_started.is_none_or(|at| e.at_ms >= at))
         }) {
             session["state"] = json!("idle");
             advance(session, completion.at_ms);
