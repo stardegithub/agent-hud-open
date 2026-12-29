@@ -8,6 +8,10 @@ impl crate::AgentHudCore {
         self.settings["launchAtLogin"] == true
     }
 
+    pub fn auto_configure_integrations(&self) -> bool {
+        self.settings["autoConfigureIntegrations"] == true
+    }
+
     pub fn gemini_window_enabled(&self) -> bool {
         agent_hud_agents::gemini::window_access(&self.settings) && self.agent_on("gemini")
     }
@@ -170,6 +174,7 @@ impl crate::AgentHudCore {
             | "autoApprove"
             | "takeOver"
             | "clientHooks"
+            | "autoConfigureIntegrations"
             | "launchAtLogin"
             | "hudVisible"
                 if value.is_boolean() => {}
@@ -390,6 +395,23 @@ mod tests {
         core.apply_setting("quotaDisplay", &json!("consumed"))
             .unwrap();
         assert_eq!(core.settings["quotaDisplay"], "consumed");
+    }
+
+    #[test]
+    fn automatic_integration_setup_requires_explicit_consent_and_persists() {
+        let home = tempfile::tempdir().unwrap();
+        let key = "autoConfigureIntegrations";
+        let open = || AgentHudCore::new(vec![], home.path().into());
+        let mut core = open();
+        assert!(!core.auto_configure_integrations());
+        assert!(core.client_hooks_enabled());
+        assert!(core.apply_setting(key, &json!("true")).is_err());
+        core.apply_setting(key, &json!(true)).unwrap();
+        let mut reopened = open();
+        assert!(reopened.auto_configure_integrations());
+        reopened.apply_setting(key, &json!(false)).unwrap();
+        assert!(!open().auto_configure_integrations());
+        assert!(reopened.client_hooks_enabled());
     }
 
     #[test]

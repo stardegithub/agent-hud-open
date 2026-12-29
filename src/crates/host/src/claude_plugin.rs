@@ -227,8 +227,15 @@ pub(crate) fn ensure(app: &tauri::AppHandle) -> Result<bool, String> {
     let executable = super::client_cli::executable("claudeCode");
     let config = plugin::claude_config_directory(&home);
     if plugin::installed_from(&config, &state.folder) {
-        state.channel.prepare_plugin(&state.folder)?;
-        return enable(executable.as_deref(), &config, &home);
+        let updated = repair(
+            &state.channel,
+            &state.folder,
+            executable.as_deref(),
+            &config,
+            &home,
+        )?;
+        let enabled = enable(executable.as_deref(), &config, &home)?;
+        return Ok(updated || enabled);
     }
     install(
         &state.channel,
@@ -297,7 +304,7 @@ pub async fn native_claude_plugin(
         // The check's notice follows what the button changed, without
         // Check again.
         if action != "status" {
-            super::launch_check::run(&app);
+            super::launch_check::run(&app, false);
         }
         answer
     })

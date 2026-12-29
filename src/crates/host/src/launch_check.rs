@@ -1,20 +1,5 @@
-//! The check at launch: for every brand with an engine on this computer,
-//! whether what Agent HUD puts into it (its hooks, its plugin, its observer,
-//! the HUD tools: the brand's fittings) is there, adding what is missing, and
-//! one result the person is shown in Settings. Nothing here is a setting:
-//! all of it goes in by default (owner, 2026-12-05), into the brands that
-//! are on, unless explicitly paused in Hooks & Plugins.
-//!
-//! Each fitting stands one of: there; added now; ours but older than this
-//! copy, which only a write that failed leaves (hooks are brought up to the
-//! copy that launched in every client, Codex too: owner, 2026-12-11);
-//! turned off by the person in the client; or failed. The last three carry the one fix a button runs (`fix`): install,
-//! update or turn on. Nothing the person turned off is turned on without
-//! that button (owner, 2026-12-06).
-//!
-//! The hooks go in when the app starts (`Runtime::delegate_hook_owner`);
-//! this reads how that went. A plugin and the HUD tools go in here, through
-//! the same owners the Settings buttons use.
+//! Only an opted-in launch may add missing integrations. Refresh and the
+//! check after a targeted fix always inspect the other clients read-only.
 use agent_hud_runtime::brand::model::{self as brand, Fitting};
 use agent_hud_runtime::l10n::tr;
 use serde_json::{json, Value};
@@ -36,6 +21,8 @@ enum Outcome {
     There,
     /// It was missing or older and went in now.
     Added,
+    /// Optional and not yet installed.
+    Missing,
     /// Ours but older than this copy, left as it is until the person asks.
     Older(String),
     /// The person turned it off in the client.
@@ -62,6 +49,7 @@ impl Outcome {
         let (state, note, fix) = match self {
             Self::There => ("there", None, None),
             Self::Added => ("added", None, None),
+            Self::Missing => ("missing", None, Some("install")),
             Self::Older(note) => ("older", Some(note), Some("update")),
             Self::Off(note) => ("off", Some(note), Some("enable")),
             Self::Removed(note) => ("removed", Some(note), Some("install")),
@@ -69,7 +57,7 @@ impl Outcome {
             Self::Cut(note) => ("cut", Some(note), None),
         };
         // What running sessions need to take it, once it went in or changed.
-        let after = (!matches!(state, "there" | "cut" | "off" | "removed"))
+        let after = (!matches!(state, "there" | "missing" | "cut" | "off" | "removed"))
             .then(|| after(brand.id, fitting));
         json!({"brand": brand.id, "name": brand.name, "fitting": fitting,
             "state": state, "note": note, "fix": fix, "after": after})
@@ -93,10 +81,10 @@ fn after(brand: &str, fitting: Fitting) -> String {
 
 /// Runs the check in the background and tells the Settings window when it
 /// is done.
-pub(crate) fn run(app: &tauri::AppHandle) {
+pub(crate) fn run(app: &tauri::AppHandle, auto_configure: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let result = check(&app);
+        let result = check(&app, auto_configure);
         keep(&app, result);
     });
 }
@@ -109,9 +97,7 @@ fn keep(app: &tauri::AppHandle, result: Value) {
     let _ = app.emit("agents:launch-check", result);
 }
 
-/// How one fitting stands, by `look`. The demo leaves the person's clients
-/// alone: it looks into none of them, where looking adds what is missing,
-/// and shows every fitting in place.
+/// 演示模式使用示例状态，不读取本机组件。
 fn stands(demo: bool, look: impl FnOnce() -> Outcome) -> Outcome {
     if demo {
         Outcome::There
@@ -125,7 +111,7 @@ pub(crate) fn paused(id: &str) -> bool {
         .is_ok_and(|d| agent_hud_runtime::hooks::paused(&d, id))
 }
 
-fn check(app: &tauri::AppHandle) -> Value {
+fn check(app: &tauri::AppHandle, auto_configure: bool) -> Value {
     let _guard = CONFIGURATION
         .write()
         .unwrap_or_else(PoisonError::into_inner);
@@ -157,7 +143,10 @@ fn check(app: &tauri::AppHandle) -> Value {
         })
     };
     let hooks = service.as_ref().filter(|_| !demo).map(|service| {
-        let hooks = service.hooks.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut hooks = service.hooks.lock().unwrap_or_else(PoisonError::into_inner);
+        if !auto_configure {
+            hooks.refresh_status();
+        }
         hooks.status(true)
     });
     let mut all = Vec::new();
@@ -168,8 +157,9 @@ fn check(app: &tauri::AppHandle) -> Value {
         for fitting in agent_hud_runtime::brand_fittings(brand) {
             let outcome = stands(demo, || match fitting {
                 Fitting::Hooks | Fitting::Observer => hooks_outcome(hooks.as_ref(), brand),
-                Fitting::Plugin => plugin(app, brand.id),
-                Fitting::Tools => tools(app, brand),
+                Fitting::Plugin if auto_configure => plugin(app, brand.id),
+                Fitting::Plugin => inspect_plugin(app, brand.id),
+                Fitting::Tools => tools(app, brand, auto_configure),
             });
             all.push(outcome.row(brand, fitting));
         }
@@ -202,7 +192,7 @@ fn summary(rows: &[Value]) -> Vec<Value> {
     brands
 }
 
-/// How a brand's hooks went in when the app started.
+/// 未安装是正常状态。配置解析失败时保留实际的错误信息。
 fn hooks_outcome(status: Option<&Value>, brand: &brand::Brand) -> Outcome {
     let Some(status) = status else {
         return Outcome::Failed(tr!("Agent HUD's hooks are not running"));
@@ -217,6 +207,11 @@ fn hooks_outcome(status: Option<&Value>, brand: &brand::Brand) -> Outcome {
     };
     match row {
         Some(row) if row["installed"] == true => Outcome::There,
+        Some(row)
+            if row["state"] == "missing" && row["notice"].is_null() && status["notice"].is_null() =>
+        {
+            Outcome::Missing
+        }
         // Left as they are: updating them has the client ask for a review.
         Some(row)
             if row["state"] == "older" && agent_hud_runtime::hooks::asks_again(brand.id) =>
@@ -226,7 +221,37 @@ fn hooks_outcome(status: Option<&Value>, brand: &brand::Brand) -> Outcome {
                 name = brand.name
             ))
         }
+        Some(row) if row["state"] == "older" => Outcome::Older(notice(Some(row))),
         row => Outcome::Failed(notice(row)),
+    }
+}
+
+fn inspect_plugin(app: &tauri::AppHandle, brand: &str) -> Outcome {
+    match brand {
+        "claude" => {
+            let status = match super::claude_plugin::act(app, "status") {
+                Ok(status) => status,
+                Err(error) => return Outcome::Failed(error),
+            };
+            if status["enabled"] == false {
+                return Outcome::Off(tr!("Claude Code has Agent HUD's plugin turned off, so messages to Claude Code sessions do not arrive. Turn it on in Claude Code's plugins."));
+            }
+            match status["fix"].as_str() {
+                _ if status["installed"] != true => Outcome::Missing,
+                Some("enable") => Outcome::Off(tr!("Turned off")),
+                Some("update") => Outcome::Older(tr!(
+                    "Claude Code runs an older Agent HUD plugin than this version's."
+                )),
+                _ => Outcome::There,
+            }
+        }
+        "deepseek" => match super::deepseek_plugin::act(app, "status") {
+            Err(error) => Outcome::Failed(error),
+            Ok(status) if status["installed"] != true => Outcome::Missing,
+            Ok(_) if super::deepseek_plugin::unloaded(app) => Outcome::Cut(tr!("DeepSeek Harness is open but has not loaded Agent HUD's plugin, so its sessions can't receive messages. Restart DeepSeek Harness. If this stays, it keeps its data in a folder Agent HUD doesn't know.")),
+            Ok(_) => Outcome::There,
+        },
+        _ => Outcome::Failed(tr!("Agent HUD has no plugin for this agent")),
     }
 }
 
@@ -257,6 +282,10 @@ fn plugin(app: &tauri::AppHandle, brand: &str) -> Outcome {
 /// person asked with its button.
 fn fix(app: &tauri::AppHandle, brand: &str, fitting: Fitting, fix: &str) -> Result<(), String> {
     crate::demo::leaves_clients_alone(app)?;
+    let selected = brand::by_id(brand).ok_or("Unknown agent")?;
+    if !agent_hud_runtime::brand_fittings(selected).contains(&fitting) {
+        return Err("Unsupported integration for this agent".into());
+    }
     if agent_hud_runtime::hooks::paused(&agent_hud_runtime::local_tools_directory()?, brand) {
         return Err("Resume this agent in Hooks & Plugins first".into());
     }
@@ -283,7 +312,7 @@ fn fix(app: &tauri::AppHandle, brand: &str, fitting: Fitting, fix: &str) -> Resu
             if fitting == Fitting::Hooks {
                 hooks.update_client(brand)
             } else {
-                hooks.set_enabled(true)
+                hooks.configure_agent(brand, true)
             }
         }
         _ => Err("Unknown fix".into()),
@@ -340,9 +369,9 @@ pub async fn native_launch_check(
                     let fitting = fitting.ok_or("A fix names its fitting")?;
                     let what = fix.ok_or("A fix names what it does")?;
                     self::fix(&again, &brand, fitting, &what)?;
-                    return Ok::<_, String>((check(&again), Some(after(&brand, fitting))));
+                    return Ok::<_, String>((check(&again, false), Some(after(&brand, fitting))));
                 }
-                Ok((check(&again), None))
+                Ok((check(&again, false), None))
             })
             .await
             .map_err(|error| error.to_string())??;
@@ -385,14 +414,27 @@ mod tests {
         assert_eq!(brands[0]["state"], "older");
     }
 
-    /// Looking into a client installs what is missing from this copy's
-    /// folder. A demo that did so moved Claude Code's plugin to its own
-    /// folder, and the product running beside it lost every Claude session.
+    #[test]
+    fn missing_hooks_are_optional_and_offer_manual_install() {
+        let codex = brand::by_id("codex").unwrap();
+        let status = json!({"clients":[{"source":"codex","installed":false,"state":"missing"}]});
+        let row = hooks_outcome(Some(&status), codex).row(codex, Fitting::Hooks);
+        assert_eq!(row["state"], "missing");
+        assert_eq!(row["fix"], "install");
+        assert!(summary(&[row]).is_empty());
+        let mut failed = status;
+        failed["notice"] = json!("Could not save the configuration");
+        assert!(matches!(
+            hooks_outcome(Some(&failed), codex),
+            Outcome::Failed(_)
+        ));
+    }
+
     #[test]
     fn the_demo_shows_every_fitting_in_place_and_looks_into_no_client() {
         let shown = stands(true, || panic!("the demo looked into a client"));
         assert!(matches!(shown, Outcome::There));
-        let found = stands(false, || Outcome::Added);
-        assert!(matches!(found, Outcome::Added));
+        let found = stands(false, || Outcome::Missing);
+        assert!(matches!(found, Outcome::Missing));
     }
 }

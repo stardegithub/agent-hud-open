@@ -42,7 +42,7 @@ export const openSettingsSteps: SettingsStep[] = [
     anchor: "agent-integrations",
     title: "Hooks & Plugins",
     body: t(
-      "At launch, Agent HUD can add hooks, plugins and MCP tools for live status, approvals and messages. Review them here. Before uninstalling, choose Remove all integrations to clean up and pause setup.",
+      "Install hooks, plugins and MCP tools here, or turn on automatic setup at launch. Before uninstalling, choose Remove all integrations to clean up and pause setup.",
     ),
   },
 ];

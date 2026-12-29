@@ -123,11 +123,16 @@ export interface LaunchCheckRow {
   brand: string;
   name: string;
   fitting: BrandFitting;
-  /** It was there, it went in now, it is from an older version, the
-   * person turned it off, it could not go in, or it is in place but
-   * running sessions cannot use it; `note` says why, in a sentence, for
-   * the last four. */
-  state: "there" | "added" | "older" | "off" | "removed" | "failed" | "cut";
+  /** 未安装的可选组件不属于安装失败。 */
+  state:
+    | "there"
+    | "added"
+    | "missing"
+    | "older"
+    | "off"
+    | "removed"
+    | "failed"
+    | "cut";
   note: string | null;
   /** The one thing that sets it right; null where nothing does. */
   fix: LaunchFix | null;

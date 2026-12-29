@@ -179,6 +179,8 @@ export interface AppSettings {
   appearance: "dark" | "light" | "system";
   language: string;
   clientHooks: boolean;
+  /** Automatically install and repair client integrations at startup. */
+  autoConfigureIntegrations?: boolean;
   /** Client ids whose approval hook goes in only once the user turns it on
    * (Copilot CLI's, which Copilot asks before its own rules); it goes in
    * while client hooks are on. */

@@ -58,6 +58,16 @@ export function OverviewPane({
   const unfitted = fitted.filter(
     (row) => brandProblem(launch.check, row.id) !== null,
   );
+  const ready = fitted.filter((row) =>
+    row.fittings.every((fitting) =>
+      launch.check?.rows.some(
+        (part) =>
+          part.brand === row.id &&
+          part.fitting === fitting &&
+          (part.state === "there" || part.state === "added"),
+      ),
+    ),
+  );
   const connected = snapshot.connection.status === "connected";
   const tools = snapshot.connection.localTools;
   /** A settings row: its value, and the page it is on. */
@@ -132,9 +142,11 @@ export function OverviewPane({
                       ? t("{{count}} need attention", {
                           count: unfitted.length,
                         })
-                      : t("In place for {{count}} agents", {
-                          count: fitted.length,
-                        })}
+                      : ready.length
+                        ? t("In place for {{count}} agents", {
+                            count: ready.length,
+                          })
+                        : t("Not installed")}
                 </RowValue>
               </Row>
             )}

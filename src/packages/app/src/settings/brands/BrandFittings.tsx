@@ -18,7 +18,8 @@ import { Notice } from "../SettingsPrimitives";
 /** Where the card is: the page's top points here. */
 export const FITTINGS = "brand-fittings";
 
-type Badge = "ok" | "old" | "off" | "removed" | "failed" | "cut" | "checking";
+type Badge =
+  "ok" | "old" | "off" | "missing" | "removed" | "failed" | "cut" | "checking";
 
 export function fittingName(t: Translate, fitting: string) {
   const names: Record<string, string> = {
@@ -51,17 +52,11 @@ function fittingEntries(row: BrandRow, check: LaunchCheck | null): Entry[] {
     );
     if (!found) return [];
     const badge: Badge =
-      found.state === "older"
-        ? "old"
-        : found.state === "off"
-          ? "off"
-          : found.state === "removed"
-            ? "removed"
-            : found.state === "failed"
-              ? "failed"
-              : found.state === "cut"
-                ? "cut"
-                : "ok";
+      found.state === "there" || found.state === "added"
+        ? "ok"
+        : found.state === "older"
+          ? "old"
+          : found.state;
     return [
       {
         fitting,
@@ -103,6 +98,7 @@ export function BrandFittings({
   if (entries.length === 0) return null;
   const badges: Record<Badge, string> = {
     ok: t("In place"),
+    missing: t("Not installed"),
     old: t("Older version"),
     off: t("Turned off"),
     removed: t("Removed"),

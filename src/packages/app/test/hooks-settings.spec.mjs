@@ -49,7 +49,16 @@ test("Hooks & Plugins inspects on open, confirms removal and leaves paused agent
  a.items[0].present=!a.paused;
  return null;
  }};
- createRoot(document.body).render(<HooksSettings snapshot={{settings:{}}}/>);
+ window.settingsEdits=[];
+ function Fixture(){
+   const [settings,setSettings]=React.useState({});
+   async function action(method,{key,value}){
+     window.settingsEdits.push([method,key,value]);
+     setSettings(current=>({...current,[key]:value}));
+   }
+   return <HooksSettings snapshot={{settings}} action={action}/>;
+ }
+ createRoot(document.body).render(<Fixture/>);
  `
             : null,
       },
@@ -64,12 +73,22 @@ test("Hooks & Plugins inspects on open, confirms removal and leaves paused agent
   const claude = page.getByRole("button", { name: /Claude/i });
   await expect(claude).toHaveAttribute("aria-expanded", "false");
   await expect(claude).toContainText("Checking…");
-  await expect(page.getByRole("button", { name: /Codex/ })).toContainText(
-    "Needs attention",
-  );
-  await expect(button("Repair")).toBeEnabled();
-  await expect(button("Repair all")).toBeDisabled();
+  const codex = page.getByRole("button", { name: /Codex/ });
+  const automatic = page.getByRole("switch", {
+    name: "Automatically install and repair client integrations",
+  });
+  await expect(automatic).not.toBeChecked();
+  await expect(codex).toContainText("Not installed");
+  await expect(button("Install")).toBeEnabled();
+  await expect(button("Repair all")).toHaveCount(0);
   await page.evaluate(() => window.finish());
+  await button("Install").click();
+  await expect(page.getByRole("status")).toContainText("once");
+  await button("Cancel").click();
+  await automatic.click();
+  await expect(automatic).toBeChecked();
+  await expect(codex).toContainText("Needs attention");
+  await expect(button("Repair all")).toBeEnabled();
   const step = await page.evaluate(() => window.guideStep);
   await expect(page.locator(`[data-guide="${step.anchor}"]`)).toBeVisible();
   expect(step.body).toContain("Remove all integrations");
@@ -118,6 +137,14 @@ test("Hooks & Plugins inspects on open, confirms removal and leaves paused agent
     .click();
   await expect(claude).toContainText("Healthy");
   await expect(button("Repair")).toHaveCount(0);
+  await automatic.click();
+  await expect(automatic).not.toBeChecked();
+  await expect(claude).toContainText("Healthy");
+  await expect(codex).toContainText("Healthy");
+  expect(await page.evaluate(() => window.settingsEdits)).toEqual([
+    ["set_setting", "autoConfigureIntegrations", true],
+    ["set_setting", "autoConfigureIntegrations", false],
+  ]);
   expect(await page.evaluate(() => window.calls)).toEqual([
     "inventory",
     "inspect",

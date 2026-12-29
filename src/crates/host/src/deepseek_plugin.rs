@@ -83,9 +83,8 @@ pub(crate) fn ensure(app: &tauri::AppHandle) -> Result<bool, String> {
     let state = app.state::<DeepSeekPlugin>();
     let _owner = state.owner.lock().unwrap_or_else(PoisonError::into_inner);
     let places = Places::current(&agent_hud_runtime::home_directory()?);
-    let file = state.folder.join(plugin::file_name());
-    if plugin::installed_as(&places, &file, state.channel.directory()) && file.is_file() {
-        return Ok(false);
+    if plugin::installed_somewhere(&places) {
+        return repair(&state.channel, &state.folder, &places);
     }
     install(&state.channel, &state.folder, &places).map(|()| true)
 }

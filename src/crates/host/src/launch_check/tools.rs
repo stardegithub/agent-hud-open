@@ -7,22 +7,28 @@ use agent_hud_runtime::brand::model as brand;
 use agent_hud_runtime::l10n::tr;
 
 /// The HUD tools: one the person turned off in the client stays off.
-pub(super) fn tools(app: &tauri::AppHandle, brand: &brand::Brand) -> Outcome {
+pub(super) fn tools(app: &tauri::AppHandle, brand: &brand::Brand, auto_configure: bool) -> Outcome {
     if super::super::mcp_clients::turned_off(app, brand.id) {
         return Outcome::Off(tr!(
             "The HUD tools are turned off in {{name}}. Agent HUD leaves them off until you turn them on.",
             name = brand.name
         ));
     }
-    let added = added_tools();
-    if added.contains(&brand.id.to_owned()) && !super::super::mcp_clients::listed(app, brand.id) {
+    let listed = super::super::mcp_clients::listed(app, brand.id);
+    if !listed && added_tools().contains(&brand.id.to_owned()) {
         return Outcome::Removed(tr!(
             "The HUD tools were taken out of {{name}}. Agent HUD leaves them out until you add them again.",
             name = brand.name
         ));
     }
-    let outcome = Outcome::of(super::super::mcp_clients::ensure(app, brand.id));
-    if matches!(outcome, Outcome::There | Outcome::Added) {
+    let outcome = if auto_configure {
+        Outcome::of(super::super::mcp_clients::ensure(app, brand.id))
+    } else if listed {
+        Outcome::There
+    } else {
+        Outcome::Missing
+    };
+    if auto_configure && matches!(outcome, Outcome::There | Outcome::Added) {
         note_tools_added(brand.id);
     }
     if brand.id == "codex"

@@ -144,6 +144,10 @@ impl Hooks {
     pub fn status(&self, desired: bool) -> serde_json::Value {
         self.clients.status(self.is_listening(), desired)
     }
+    /// 重新读取客户端设置，不安装或更新组件。
+    pub fn refresh_status(&mut self) {
+        self.clients.refresh(None);
+    }
     pub fn antigravity_cli_status(&self) -> serde_json::Value {
         statusline_install::status(self.clients.context())
     }

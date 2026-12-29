@@ -193,9 +193,6 @@ pub fn run_with_options(
                     .and_then(|product| product.claude_plugin_paths()),
             )?);
             app.manage(deepseek_plugin::DeepSeekPlugin::new()?);
-            claude_plugin::repair_on_launch(app.handle());
-            deepseek_plugin::repair_on_launch(app.handle());
-            mcp_clients::repair_on_launch(app.handle());
             app.manage(picture::Pictures::default());
             let directory = agent_hud_runtime::local_tools_directory()?;
             let demo_data = directory.join("demo-run");
@@ -216,7 +213,7 @@ pub fn run_with_options(
             coordinator::prepare(app.handle());
             app.manage(activity::WindowActivity::default());
             activity::notify(app.handle(), "main");
-            if app.state::<AppState>().demo {
+            let auto_configure = if app.state::<AppState>().demo {
                 // The demo goes through the real Core, in a folder of its own.
                 let runtime =
                     agent_hud_runtime::Runtime::demo(demo_data.clone(), demo_script.take())?;
@@ -229,6 +226,7 @@ pub fn run_with_options(
                 )?;
                 demo::play(app.handle().clone(), &service);
                 app.manage(service);
+                false
             } else {
                 let mut runtime = Runtime::new_with_preferences(
                     None,
@@ -236,7 +234,12 @@ pub fn run_with_options(
                     legacy.as_ref().and_then(|v| v.get("settings")).cloned(),
                 )?;
                 runtime.install_standard_plugins();
-                // Client hooks add to the app; it starts without them, and Settings says what is missing (Open #16).
+                let auto_configure = runtime.auto_configure_integrations();
+                if auto_configure {
+                    claude_plugin::repair_on_launch(app.handle());
+                    deepseek_plugin::repair_on_launch(app.handle());
+                    mcp_clients::repair_on_launch(app.handle());
+                }
                 if let Some(path) = &options.canonical_executable {
                     if let Err(error) = runtime.delegate_hook_owner(path.clone()) {
                         eprintln!("Agent HUD client hooks: {error}");
@@ -259,10 +262,9 @@ pub fn run_with_options(
                     app.state::<system::System>().register_if_never_registered();
                 }
                 app.manage(service);
-            }
-            // Once the hooks are in and the service answers: what is in each
-            // agent, adding what is missing.
-            launch_check::run(app.handle());
+                auto_configure
+            };
+            launch_check::run(app.handle(), auto_configure);
             inspect::install(app.handle(), app.state::<AppState>().demo)?;
             app.manage(hud::HudWindows::default());
             app.manage(auxiliary::AuxiliaryWindows::default());

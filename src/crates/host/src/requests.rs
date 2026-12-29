@@ -161,6 +161,11 @@ pub(crate) async fn native_request(
             return Err("The background picture is chosen in Settings".into());
         }
         let mut params=params;
+        if method == "set_setting" && params["key"] == "autoConfigureIntegrations"
+            && (!in_settings || app.state::<AppState>().demo)
+        {
+            return Err("Automatic setup can only be changed in Settings".into());
+        }
         // The demo never reaches outside its own folder: no login item, no
         // client's hooks.
         if method=="set_setting" && app.state::<AppState>().demo && matches!(params["key"].as_str(),Some("launchAtLogin"|"clientHooks"|"optInApprovals")) {
@@ -175,12 +180,12 @@ pub(crate) async fn native_request(
             // must be configured before taking the serial collector's lock.
             let previous={
                 let mut hooks=hooks.lock().unwrap_or_else(PoisonError::into_inner);
-                let previous=hooks.is_listening();hooks.set_enabled(enabled)?;previous
+                let previous=hooks.is_listening();hooks.configure(enabled)?;previous
             };
             let result=backend.lock().unwrap_or_else(PoisonError::into_inner).request(&app,&method,params);
             if result.is_err(){
                 let mut hooks=hooks.lock().unwrap_or_else(PoisonError::into_inner);
-                if hooks.set_enabled(previous).is_err(){return Err("The hook setting failed and its previous listener state could not be restored".into());}
+                if hooks.configure(previous).is_err(){return Err("The hook setting failed and its previous listener state could not be restored".into());}
             }
             return result;
         }

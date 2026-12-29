@@ -255,7 +255,7 @@ impl Clients {
         }
         errors
     }
-    fn refresh(&mut self, notice: Option<String>) {
+    pub(super) fn refresh(&mut self, notice: Option<String>) {
         self.notice = notice;
         self.rows.clear();
         let Some(context) = self.context.as_ref() else {
@@ -475,6 +475,53 @@ mod tests {
         assert_eq!(state(&again), "missing");
         again.install(true).unwrap();
         assert_eq!(state(&again), "there");
+    }
+
+    /// A manual refresh leaves all clients untouched, even after an upgrade.
+    #[test]
+    fn only_explicit_install_updates_the_selected_client() {
+        let fixture = Fixture::new(".codex/config.toml", "");
+        let file = fixture.home.join(".codex/hooks.json");
+        let other = fixture.home.join(".claude/settings.json");
+        crate::os::private_directory(other.parent().unwrap()).unwrap();
+        fs::write(&other, "{}").unwrap();
+        let state = |clients: &Clients| {
+            let status = clients.status(true, true);
+            let rows = status["clients"].as_array().unwrap().clone();
+            let row = rows.into_iter().find(|row| row["source"] == "codex");
+            row.unwrap()["state"].clone()
+        };
+
+        let mut first = fixture.clients("first owner");
+        first.refresh(None);
+        assert_eq!(state(&first), "missing");
+        assert!(!file.exists());
+        first.update("codex").unwrap();
+        assert_eq!(fs::read_to_string(&other).unwrap(), "{}");
+        let written = fs::read(&file).unwrap();
+        assert_eq!(state(&first), "there");
+        // The same copy again: nothing to change, nothing written.
+        let modified = fs::metadata(&file).unwrap().modified().unwrap();
+        fixture.clients("first owner").refresh(None);
+        assert_eq!(fs::read(&file).unwrap(), written);
+        assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), modified);
+
+        let mut later = fixture.clients("later owner");
+        assert_eq!(state(&later), "older");
+        assert_eq!(fs::read(&file).unwrap(), written);
+        later.update("codex").unwrap();
+        let repointed = String::from_utf8(fs::read(&file).unwrap()).unwrap();
+        assert!(repointed.contains("later owner"));
+        assert!(!repointed.contains("first owner"));
+        assert_eq!(state(&later), "there");
+
+        // 手动移除后，重启不会补装。
+        fs::remove_file(&file).unwrap();
+        let mut again = fixture.clients("later owner");
+        assert_eq!(state(&again), "missing");
+        again.refresh(None);
+        assert!(!file.exists());
+        assert_eq!(fs::read_to_string(&other).unwrap(), "{}");
     }
 
     #[test]

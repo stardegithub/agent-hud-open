@@ -13,22 +13,81 @@ fn isolated(root: &Path) -> Runtime {
     Runtime::with_sources(Vec::new(), root.join("app-data")).unwrap()
 }
 
-fn delegate(runtime: &Runtime, root: &Path) {
+fn hook_owner(root: &Path) -> hooks::InstallContext {
     // A regular fixture file satisfies the fixed-owner identity check. It is
     // deliberately never launched; this tests installation and persistence.
     let executable = root.join("fixed hook owner");
     fs::write(&executable, b"fixture only; never execute").unwrap();
+    hooks::InstallContext {
+        home: root.join("home"),
+        environment: HashMap::new(),
+        canonical_executable: Some(executable.clone()),
+        executable,
+    }
+}
+
+fn delegate(runtime: &Runtime, root: &Path) {
     runtime
         .hooks_handle()
         .lock()
         .unwrap()
-        .delegate_owner(hooks::InstallContext {
-            home: root.join("home"),
-            environment: HashMap::new(),
-            canonical_executable: Some(executable.clone()),
-            executable,
-        })
+        .delegate_owner(hook_owner(root))
         .unwrap();
+}
+
+#[test]
+fn hook_setup_only_writes_at_an_opted_in_launch_and_skips_paused_clients() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    agent_hud_platform::delivery::private_dir(&root.join("app-data")).unwrap();
+    let codex = root.join("home/.codex");
+    let claude = root.join("home/.claude");
+    fs::create_dir_all(&codex).unwrap();
+    fs::create_dir_all(&claude).unwrap();
+    fs::write(codex.join("config.toml"), "").unwrap();
+    fs::write(claude.join("settings.json"), "{}").unwrap();
+    let file = codex.join("hooks.json");
+    let launch = || {
+        let runtime = isolated(root);
+        runtime.start_client_hooks(hook_owner(root)).unwrap();
+        assert!(runtime.hooks.lock().unwrap().is_listening());
+        runtime
+    };
+    let set = |runtime: &mut Runtime, value: bool| {
+        let snapshot = runtime
+            .request(
+                "set_setting",
+                json!({"key":"autoConfigureIntegrations","value":value}),
+            )
+            .unwrap();
+        assert_eq!(snapshot["settings"]["autoConfigureIntegrations"], value);
+    };
+    let mut manual = launch();
+    assert!(!file.exists());
+    manual
+        .hooks
+        .lock()
+        .unwrap()
+        .pause_configuration("claude", true)
+        .unwrap();
+    set(&mut manual, true);
+    assert!(!file.exists());
+    drop(manual);
+
+    let mut automatic = launch();
+    let installed = fs::read(&file).unwrap();
+    assert_eq!(
+        fs::read_to_string(claude.join("settings.json")).unwrap(),
+        "{}"
+    );
+    set(&mut automatic, false);
+    drop(automatic);
+    let manual = launch();
+    assert_eq!(fs::read(&file).unwrap(), installed);
+    drop(manual);
+    fs::remove_file(&file).unwrap();
+    let _manual = launch();
+    assert!(!file.exists());
 }
 
 fn status(runtime: &mut Runtime) -> Value {

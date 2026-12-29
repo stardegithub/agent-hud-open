@@ -103,6 +103,10 @@ impl Runtime {
         self.core.launch_at_login_enabled()
     }
 
+    pub fn auto_configure_integrations(&self) -> bool {
+        self.core.auto_configure_integrations()
+    }
+
     pub fn new(data_dir: Option<PathBuf>) -> Result<Self, String> {
         let seed = legacy_preferences().and_then(|value| value.get("settings").cloned());
         Self::new_with_preferences(data_dir, true, seed)
@@ -275,12 +279,20 @@ impl Runtime {
                 .map_err(|_| "The application executable is unavailable")?,
             canonical_executable: Some(canonical_executable),
         };
+        self.start_client_hooks(context)
+    }
+
+    fn start_client_hooks(&self, context: hooks::InstallContext) -> Result<(), String> {
         let mut hooks = self.hooks.lock().unwrap_or_else(PoisonError::into_inner);
-        // Nothing is in yet, so this only says which opt-in hooks go in.
+        // Apply approval preferences before delegating the client files.
         hooks.set_opted_in(self.core.opt_in_approvals())?;
         hooks.delegate_owner(context)?;
         if self.core.client_hooks_enabled() {
-            hooks.set_enabled(true)?;
+            if self.auto_configure_integrations() {
+                hooks.set_enabled(true)?;
+            } else {
+                hooks.configure(true)?;
+            }
         }
         Ok(())
     }

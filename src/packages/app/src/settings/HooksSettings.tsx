@@ -3,7 +3,7 @@ import { AgentLogo } from "./AgentLogo";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useT } from "@agent-hud/ui/format-context";
-import { SmallButton } from "./SettingsControls";
+import { SmallButton, ToggleRow } from "./SettingsControls";
 import {
   Notice,
   Page,
@@ -94,9 +94,6 @@ async function inspect(
 }
 const needsRepair = (i: Item) =>
   !i.disabled && !i.error && (!i.present || i.stale);
-const needsAttention = (a: Agent) =>
-  a.items.some((i) => i.error) ||
-  (a.active && !a.paused && a.items.some(needsRepair));
 const hasChanges = (a: Agent) => a.items.some((i) => i.present);
 
 export function HooksSettings({ snapshot, action }: SettingsPaneProps) {
@@ -109,6 +106,13 @@ export function HooksSettings({ snapshot, action }: SettingsPaneProps) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);
+  const automatic = snapshot.settings.autoConfigureIntegrations === true;
+  const needsSetup = (a: Agent) =>
+    a.active && !a.paused && a.items.some(needsRepair);
+  const needsAttention = (a: Agent) =>
+    a.items.some((i) => i.error) ||
+    (needsSetup(a) &&
+      (automatic || a.items.some((i) => i.present && needsRepair(i))));
   const names = {
     hooks: "Hooks",
     remote: t("Remote hooks"),
@@ -149,7 +153,7 @@ export function HooksSettings({ snapshot, action }: SettingsPaneProps) {
       : a,
   );
   const damaged = agents.filter(
-    (a) => a.here && a.active && !a.paused && a.items.some(needsRepair),
+    (a) => a.here && needsSetup(a) && needsAttention(a),
   );
   const attention = agents.filter(needsAttention).length;
   const installed = agents.filter(hasChanges);
@@ -221,13 +225,28 @@ export function HooksSettings({ snapshot, action }: SettingsPaneProps) {
     setWriting(false);
   }
   const locked = writing || !!confirm;
+  async function setAutomatic(value: boolean) {
+    setWriting(true);
+    setError("");
+    try {
+      await action("set_setting", { key: "autoConfigureIntegrations", value });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setWriting(false);
+    }
+  }
   const ask = (change: Change) => {
     setConfirm(change);
     setError("");
     setNotice("");
   };
   const repairLabel = (agent: Agent) =>
-    agent.paused ? t("Resume") : t("Repair");
+    agent.paused
+      ? t("Resume")
+      : automatic || hasChanges(agent)
+        ? t("Repair")
+        : t("Install");
   const confirmation = confirm && (
     <Notice
       tone="warning"
@@ -257,14 +276,29 @@ export function HooksSettings({ snapshot, action }: SettingsPaneProps) {
           ? t(
               "Remove Agent HUD integrations and pause automatic setup. Approvals, messages and remote controls may stop working. Shared skills still in use will stay.",
             )
-          : t(
-              "Resume automatic setup and install missing integrations. Your agent may ask you to review its hooks again.",
-            )}
+          : automatic
+            ? t(
+                "Resume automatic setup and install missing integrations. Your agent may ask you to review its hooks again.",
+              )
+            : t(
+                "Install or update all components for the selected agents once. For individual components, use Settings → Agents.",
+              )}
       </div>
     </Notice>
   );
   return (
     <Page>
+      <Section>
+        <ToggleRow
+          title={t("Automatically install and repair client integrations")}
+          subtitle={t(
+            "On next launch, set up hooks, plugins and MCP tools for agents that are not paused. When off, existing integrations stay in place and setup is manual.",
+          )}
+          checked={automatic}
+          disabled={locked || busy}
+          change={(value) => void setAutomatic(value)}
+        />
+      </Section>
       {error && (
         <Notice tone="error">
           <span className="configuration-text">{error}</span>
@@ -359,14 +393,15 @@ export function HooksSettings({ snapshot, action }: SettingsPaneProps) {
                     {status}
                   </Pill>
                 </button>
-                {a.here && (a.paused || (a.active && issues)) && (
-                  <SmallButton
-                    disabled={locked}
-                    onClick={() => ask({ action: "repair", agents: [a] })}
-                  >
-                    {repairLabel(a)}
-                  </SmallButton>
-                )}
+                {a.here &&
+                  (a.paused || needsSetup(a) || (a.active && issues)) && (
+                    <SmallButton
+                      disabled={locked}
+                      onClick={() => ask({ action: "repair", agents: [a] })}
+                    >
+                      {repairLabel(a)}
+                    </SmallButton>
+                  )}
                 <ChevronRight
                   size={14}
                   className="settings-chevron"
@@ -392,9 +427,9 @@ export function HooksSettings({ snapshot, action }: SettingsPaneProps) {
                           : i.disabled
                             ? t("Off")
                             : !i.present
-                              ? a.paused
-                                ? t("Not installed")
-                                : t("Missing")
+                              ? automatic && !a.paused
+                                ? t("Missing")
+                                : t("Not installed")
                               : i.stale
                                 ? t("Update available")
                                 : i.shared

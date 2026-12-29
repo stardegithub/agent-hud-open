@@ -107,14 +107,18 @@ export function AgentsPage({
                       agents: failing.join(", "),
                     },
                   )
-                : chosenOff.length
+                : launch.check.rows.some((row) => row.state === "missing")
                   ? t(
-                      "Launch check: nothing to fix. Some of it is turned off in {{agents}}.",
-                      { agents: chosenOff.join(", ") },
+                      "Choose an agent to install components manually. Checking never changes client settings.",
                     )
-                  : t(
-                      "Launch check: everything Agent HUD adds to your agents is in place.",
-                    )}
+                  : chosenOff.length
+                    ? t(
+                        "Launch check: nothing to fix. Some of it is turned off in {{agents}}.",
+                        { agents: chosenOff.join(", ") },
+                      )
+                    : t(
+                        "Launch check: everything Agent HUD adds to your agents is in place.",
+                      )}
         </span>
         <button
           type="button"
