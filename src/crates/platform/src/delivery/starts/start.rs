@@ -324,8 +324,8 @@ impl SessionStarts {
                 self.start_over_kap(&kap, &folder, &request)
             }
             provider if provider.over_acp() => self.start_over_acp(&folder, &request),
-            Provider::Cursor
-            | Provider::Trae
+            Provider::Cursor => crate::grok_build::start(&self.config.home, &folder, &request),
+            Provider::Trae
             | Provider::WorkBuddy
             | Provider::ZCode
             | Provider::Qoder

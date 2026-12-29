@@ -214,6 +214,7 @@ impl Messaging {
         // Another agent's words never read as the user's in the middle of a
         // turn: a steer carries Agent HUD's label even under "Send as me".
         let (form, ask) = self.shape(arguments, steer);
+        let grok_build = client == "cursor" && target["evidence"] == "grok-build";
         // A steer the agent chose itself ends with its own last line, which
         // asks for no reply, in place of the reply line.
         let own_steer = steer && self.preferences.steering == Steering::OnOwn;
@@ -221,7 +222,7 @@ impl Messaging {
         let delivered = words::compose(
             language,
             form,
-            ask && !own_steer,
+            ask && !own_steer && !grok_build,
             &from,
             client,
             &id,
@@ -318,7 +319,9 @@ impl Messaging {
             checked: false,
             followed: false,
             follows: None,
-            pick_up: ask && !own_steer && !self.takes_replies(&caller.client, &caller.session_id),
+            pick_up: ask
+                && !own_steer
+                && (grok_build || !self.takes_replies(&caller.client, &caller.session_id)),
         };
         if let Some((code, why)) = barrier {
             message.code = Some(code.into());

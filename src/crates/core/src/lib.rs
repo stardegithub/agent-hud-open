@@ -104,6 +104,7 @@ pub struct AgentHudCore {
     /// The sessions the person put away in Agent HUD.
     archive: archive::Archive,
     hook_events: hook_events::HookEvidence,
+    grok_build_dir: Option<PathBuf>,
     island_events: island_events::Tracker,
     source_notice: Option<String>,
     provider_roots: Vec<(PathBuf, &'static str)>,
@@ -287,6 +288,7 @@ impl AgentHudCore {
             requests,
             archive: archive::Archive::load(app_data.join("archived-sessions.json")),
             hook_events: hook_events::HookEvidence::default(),
+            grok_build_dir: None,
             island_events: island_events::Tracker::new(),
             source_notice: None,
             provider_roots: roots

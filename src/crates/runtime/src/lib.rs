@@ -84,6 +84,7 @@ pub struct Runtime {
     subscriptions: Option<agent_hud_platform::standard_plugins::Subscriptions>,
     platform: NativePlatform,
     discover_host: bool,
+    grok_build: agent_hud_platform::grok_build::Monitor,
     /// The count of shell `PATH` reads the client list was last made with
     /// (`installs::shell_path_reads`).
     path_reads: u64,
@@ -143,6 +144,9 @@ impl Runtime {
         core.set_provider_discovery(platform.discover_providers());
         core.set_client_discovery(platform.discover_clients());
         routes::follow(&mut core);
+        core.set_grok_build_dir(agent_hud_platform::grok_build::daemon_dir(
+            platform.home_dir(),
+        ));
         core.set_claude_desktop_bases(platform.claude_desktop_bases());
         core.set_own_list_places(platform.own_list_places());
         core.set_claude_pids(platform.claude_pids());
@@ -172,6 +176,7 @@ impl Runtime {
             subscriptions: None,
             platform,
             discover_host: true,
+            grok_build: Default::default(),
             path_reads: installs::shell_path_reads(),
             changes,
             accounts,
@@ -199,6 +204,7 @@ impl Runtime {
             subscriptions: None,
             platform,
             discover_host: false,
+            grok_build: Default::default(),
             path_reads: 0,
             changes,
             accounts: None,

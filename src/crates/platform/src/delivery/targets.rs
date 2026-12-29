@@ -238,6 +238,7 @@ impl LocalClients {
                     Provider::DeepSeek => Cow::Borrowed(
                         "DeepSeek Harness plugin is not loaded or its check-in expired",
                     ),
+                    Provider::Cursor if target.thread_id.is_some() => Cow::Borrowed("Grok Build · Agent Host"),
                     Provider::Gemini => Cow::Borrowed("Gemini Desktop requires window access"),
                     Provider::Codex => Cow::Borrowed(
                         "Known thread; the message goes into Codex's queue",

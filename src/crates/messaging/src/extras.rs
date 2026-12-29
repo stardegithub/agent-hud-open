@@ -164,23 +164,11 @@ impl Messaging {
 /// Snapshot targets plus any live extra sessions outside the 24-hour snapshot.
 pub(crate) fn sessions_targets_with(snapshot: &Value, extras: &[Value]) -> Vec<SessionTarget> {
     let mut targets = sessions_targets(snapshot);
-    for session in extras {
-        let Some(provider) = session["source"].as_str().and_then(Provider::parse) else {
-            continue;
-        };
-        let Some(id) = session["id"].as_str() else {
-            continue;
-        };
-        if !targets
-            .iter()
-            .any(|target| target.provider == provider && same_session(&target.session_id, id))
-        {
-            targets.push(SessionTarget {
-                provider,
-                session_id: id.into(),
-                thread_id: (provider == Provider::Codex).then(|| id.into()),
-                parent_id: session["parentId"].as_str().map(str::to_owned),
-            });
+    for extra in extras.iter().filter_map(snapshot::session_target) {
+        if !targets.iter().any(|target| {
+            target.provider == extra.provider && same_session(&target.session_id, &extra.session_id)
+        }) {
+            targets.push(extra);
         }
     }
     targets

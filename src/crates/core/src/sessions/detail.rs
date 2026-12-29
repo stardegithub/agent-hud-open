@@ -4,6 +4,16 @@ use super::log_session;
 use crate::l10n::tr;
 use crate::*;
 
+fn check_workspace(session: &Value, params: &Value) -> Result<(), String> {
+    if params
+        .get("grokProject")
+        .is_some_and(|scope| !crate::projects::grok_visible(session, scope))
+    {
+        return Err("Session was not found in this workspace".into());
+    }
+    Ok(())
+}
+
 impl AgentHudCore {
     pub(crate) fn titled_session(
         &self,
@@ -68,10 +78,11 @@ impl AgentHudCore {
                             .unwrap_or(true)
                 })
                 .ok_or("Session was not found; refresh first")?;
+            check_workspace(&session, &params)?;
             let session = self.protect_claude_project_extra(session);
-            return Ok(
-                json!({"session":session,"usage":Usage::default().json(),"turns":[],"calls":[],"parent":null,"children":[]}),
-            );
+            let mut result = json!({"session":session,"usage":Usage::default().json(),"turns":[],"calls":[],"parent":null,"children":[]});
+            super::grok_build::add_messages(&mut result, &params, self.grok_build_dir.as_deref());
+            return Ok(result);
         };
         let child_activity = Self::active_subagents(&logs, now);
         let source = selected.source.clone();
@@ -178,6 +189,7 @@ impl AgentHudCore {
             log.client.as_deref(),
             &log.prompts,
         );
+        check_workspace(&session, &params)?;
         let origin = log.live.claude_project_origin.as_ref();
         self.client_sessions().overlay_project(&mut session, origin);
         if let Some(title) = title {
@@ -284,6 +296,7 @@ impl AgentHudCore {
             result["callsTotal"] = json!(total);
             result["nextCallOffset"] = json!((next < total).then_some(next));
         }
+        super::grok_build::add_messages(&mut result, &params, self.grok_build_dir.as_deref());
         self.parser_cache.insert(log, bytes);
         Ok(result)
     }

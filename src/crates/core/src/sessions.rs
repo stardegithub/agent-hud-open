@@ -6,6 +6,7 @@ use std::hash::{Hash, Hasher};
 
 mod detail;
 mod families;
+mod grok_build;
 mod list;
 pub(crate) mod search;
 

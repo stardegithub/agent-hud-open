@@ -181,6 +181,16 @@ impl HookEvidence {
         }) {
             let held = asked(entry, now).map(|_| "waiting");
             if let Some(state) = held.or_else(|| observation_state(observed, now)) {
+                if observed.data["grokBuild"] == true {
+                    session["evidence"] = json!("grok-build");
+                    session["cwd"] = observed.data["workspace"].clone();
+                    if let Some(title) = observed.data["title"].as_str().filter(|s| !s.is_empty()) {
+                        session["title"] = json!(title);
+                    }
+                    if observed.data["model"].is_string() {
+                        session["model"] = observed.data["model"].clone();
+                    }
+                }
                 session["state"] = json!(state);
                 advance(session, observed.at_ms);
                 let facts = facts(session);
@@ -243,7 +253,7 @@ impl HookEvidence {
         let hook_at = [&entry.observation, &entry.completion, &entry.attention]
             .into_iter()
             .flatten()
-            .filter(|e| valid(e, now, 30 * DAY))
+            .filter(|e| e.data["grokBuild"] != true && valid(e, now, 30 * DAY))
             .map(|e| e.at_ms)
             .max();
         // The processes its newest hook ran from (`platform::hooks::entry`).

@@ -192,11 +192,14 @@ impl Runtime {
         Ok(self.decorate_snapshot(result, true))
     }
     fn ingest_pending_hook_events(&mut self) {
-        let events = self
+        let mut events = self
             .hooks
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .drain_events();
+        if self.discover_host && self.agent_on("cursor") {
+            events.extend(self.grok_build.poll());
+        }
         let events = events
             .into_iter()
             .filter(|event| {

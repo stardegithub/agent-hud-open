@@ -11,6 +11,21 @@ use std::{
 
 pub use agent_hud_agents::claude::started::started_in;
 
+/// MCP visibility of a Grok Build row. A missing caller folder grants no implicit scope.
+/// Only an explicit empty project selects conversations without a workspace.
+pub fn grok_visible(session: &serde_json::Value, scope: &serde_json::Value) -> bool {
+    if session["evidence"] != "grok-build" {
+        return true;
+    }
+    match (scope.as_str(), session["cwd"].as_str()) {
+        (Some(""), None) => true,
+        (Some(folder), Some(cwd)) => {
+            Path::new(folder).is_absolute() && Path::new(folder) == Path::new(cwd)
+        }
+        _ => false,
+    }
+}
+
 /// The id of the sessions of no folder.
 pub const UNASSIGNED: &str = "unassigned";
 

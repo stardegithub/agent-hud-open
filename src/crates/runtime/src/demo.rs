@@ -75,6 +75,7 @@ impl Runtime {
             subscriptions: None,
             platform,
             discover_host: false,
+            grok_build: Default::default(),
             path_reads: 0,
             changes: FileChanges::new(&[]),
             accounts: None,

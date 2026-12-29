@@ -36,20 +36,34 @@ impl Messaging {
         // goes back, through the same checked reply_to route as a tool reply.
         let mut replies = Vec::new();
         for m in self.journal.messages_mut().filter(|m| {
-            m.to.client == "gemini"
-                && !m.answered
+            !m.answered
                 && !m.stands_still()
                 && m.replied_by.is_none()
                 && !m.to.session_id.is_empty()
+                && (m.to.client == "gemini"
+                    || (m.to.client == "cursor"
+                        && m.pick_up
+                        && find_in(host.snapshot, "cursor", &m.to.session_id).is_some_and(|s| {
+                            s["evidence"] == "grok-build" && s["state"] == "idle"
+                        })))
         }) {
             let Some(found) = transcript::answer(host, m).filter(|f| f.done) else {
                 continue;
             };
+            // The daemon can report completion just before it flushes the final line.
+            if m.to.client == "cursor" && found.answer.is_none() {
+                continue;
+            }
             m.turn = Some(found.turn);
             m.answered = true;
             m.followed = true;
             changed = true;
-            if m.asked && now - m.sent_at_ms < 120_000 {
+            let expires = if m.to.client == "cursor" {
+                flights::TRACK_MS
+            } else {
+                120_000
+            };
+            if m.asked && now - m.sent_at_ms < expires {
                 if let Some(text) = found.answer {
                     replies.push((
                         Caller {

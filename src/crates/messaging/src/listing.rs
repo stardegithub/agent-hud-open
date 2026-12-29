@@ -15,11 +15,18 @@ impl Messaging {
             .map(|row| row.target.session_id)
             .collect()
     }
-    pub(crate) fn list(&self, caller: Option<&Caller>, host: &Host<'_>, extras: &[Value]) -> Value {
+    pub(crate) fn list(
+        &self,
+        caller: Option<&Caller>,
+        host: &Host<'_>,
+        extras: &[Value],
+        project: &Value,
+    ) -> Value {
         let language = language(host.snapshot);
         let loaded = self.loaded();
         let mut rows = sessions(host.snapshot)
             .chain(extras.iter())
+            .filter(|session| grok_visible(session, project))
             .map(|session| {
                 let id = session["id"].as_str().unwrap_or_default();
                 let client = session["source"].as_str().unwrap_or_default();
@@ -51,10 +58,12 @@ impl Messaging {
         rows.sort_by(|a, b| b["updatedAt"].as_str().cmp(&a["updatedAt"].as_str()));
         // The clients `start_session` starts; the phone and the person's own
         // window also start Pi and OpenCode (`Starts::Person`).
+        let mut visible = all_sessions(host.snapshot);
+        visible.retain(|session| grok_visible(session, project));
         let starts = self
             .starts
             .offers_kept(
-                &all_sessions(host.snapshot),
+                &visible,
                 By::Agent,
                 &self.preferences.start_folders,
             )
@@ -176,6 +185,7 @@ impl Messaging {
         }
         match client {
             "gemini" => (json!(self.clients.takes_words(Provider::Gemini,id)), "Gemini Desktop Chat · macOS Accessibility".into()),
+            "cursor" if rows.0["evidence"] == "grok-build" => (json!(true), "Grok Build · Agent Host".into()),
             "claude" if !self.preferences.claude => (json!(false), CLAUDE_MESSAGES_OFF.into()),
             "claude" if loaded.contains(id) => (json!(true), words::claude_ready(language)),
             // The person's own message takes it over first.

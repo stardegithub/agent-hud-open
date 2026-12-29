@@ -125,9 +125,15 @@ impl Messaging {
         };
         if !offered {
             let kept = &self.preferences.start_folders;
+            // The folder picker is scoped to the caller. Refusals must not list other workspaces.
+            let suggestions = if provider == Provider::Cursor {
+                &[][..]
+            } else {
+                &offer.folders
+            };
             let why = match self.starts.kept_refusal(provider, kept, &asked) {
-                Some(why) => words::kept_folder(language, client, &asked, why, &offer.folders),
-                None => words::folder(language, &asked, &offer.folders),
+                Some(why) => words::kept_folder(language, client, &asked, why, suggestions),
+                None => words::folder(language, &asked, suggestions),
             };
             return Ok(refused_as(reason::CANNOT_START, &why).into());
         }
@@ -155,7 +161,19 @@ impl Messaging {
             .map(|m| (m.form, m.asked))
             .unwrap_or_else(|| self.shape(arguments, false));
         let from = party(host.snapshot, &caller.client, &caller.session_id);
-        let delivered = words::compose(language, form, ask, &from, client, &id, None, commit, text);
+        // The local Agent Host returns ordinary assistant text through get_replies.
+        let grok_build = provider == Provider::Cursor;
+        let delivered = words::compose(
+            language,
+            form,
+            ask && !grok_build,
+            &from,
+            client,
+            &id,
+            None,
+            commit,
+            text,
+        );
         let request_id = uuid::Uuid::new_v4().to_string();
         let request = StartRequest {
             provider,
@@ -195,7 +213,7 @@ impl Messaging {
             checked: false,
             followed: false,
             follows: None,
-            pick_up: ask && !self.takes_replies(&caller.client, &caller.session_id),
+            pick_up: ask && (grok_build || !self.takes_replies(&caller.client, &caller.session_id)),
         };
         Ok(Prepared::Deliver(Box::new(Pending {
             work: Work::Start {

@@ -38,6 +38,11 @@ impl AgentHudCore {
         self.render.last = None;
     }
 
+    /// Only the selected desktop profile may supply Grok Build transcripts.
+    pub fn set_grok_build_dir(&mut self, dir: Option<PathBuf>) {
+        self.grok_build_dir = dir;
+    }
+
     /// The Claude desktop app's data folders on this host, beyond the macOS default.
     pub fn set_claude_desktop_bases(&mut self, bases: Vec<PathBuf>) {
         self.own_lists.claude.set_bases(bases);

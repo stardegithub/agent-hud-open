@@ -131,7 +131,9 @@ pub(super) fn answer(host: &Host<'_>, message: &Message) -> Option<Found> {
         }
         true
     });
-    let live = crate::find(host.snapshot, id)
+    let session = crate::find(host.snapshot, id);
+    let grok_build = session.is_some_and(|s| s["evidence"] == "grok-build");
+    let live = session
         .and_then(|session| session.get("liveFacts"))
         .filter(|v| v.is_object())
         .or(live_facts.as_ref());
@@ -159,12 +161,21 @@ pub(super) fn answer(host: &Host<'_>, message: &Message) -> Option<Found> {
     };
     // A completion hook may name the turn its own way (Qoder's `stop-<ms>`),
     // so a turn that began when ours did is ours too.
-    let latest = live.is_some_and(|live| match found.id.as_deref() {
-        Some(id) => live["turnId"].as_str() == Some(id) || began_since(live),
-        None => began_since(live),
-    });
+    // Grok Build JSONL has no turn timestamps. The prompt above matched the
+    // delivery id or fingerprint after the saved byte offset.
+    let latest = if grok_build {
+        ended_at
+            .as_ref()
+            .and_then(Value::as_str)
+            .is_some_and(|t| at(t) >= message.sent_at_ms)
+    } else {
+        live.is_some_and(|live| match found.id.as_deref() {
+            Some(id) => live["turnId"].as_str() == Some(id) || began_since(live),
+            None => began_since(live),
+        })
+    };
     let done = later || (latest && ended_at.is_some());
-    if done && last.is_none() && latest {
+    if done && last.is_none() && latest && !grok_build {
         last = live
             .and_then(|live| live["message"].as_str())
             .filter(|s| !s.trim().is_empty())

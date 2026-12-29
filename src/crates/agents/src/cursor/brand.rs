@@ -1,4 +1,4 @@
-//! Cursor as a brand: its IDE, through its hooks.
+//! Cursor IDE hooks and the Windows Grok Build desktop queue.
 //!
 //! Its hook document says a stop hook's follow-up message continues the
 //! session; its terms and that document do not agree on automated use.
@@ -7,6 +7,8 @@ use crate::brand::{Brand, Can, Engine, Fit, Fitting, Kind, Means, Sessions, Swit
 
 /// Turn-end delivery only. Cursor's Windows runner pipes JSON through PowerShell.
 static STOP: Way = Way::new(Means::Hooks, &[Can::TurnEnd, Can::Status]);
+static GROK_BUILD: Way =
+    Way::new(Means::Queue, &[Can::Start, Can::StartModel]).on(&[crate::Os::Windows]);
 const FITTINGS_WITH_TOOLS: &[Fit] = &[
     Fit::everywhere(Fitting::Hooks),
     Fit::everywhere(Fitting::Tools),
@@ -27,7 +29,7 @@ pub static BRAND: Brand = Brand {
         id: "cursor",
         name: "Cursor",
         found: &super::DISCOVERY,
-        ways: &[&STOP, &FILES],
+        ways: &[&STOP, &GROK_BUILD, &FILES],
         fittings: FITTINGS_WITH_TOOLS,
     }],
     sessions: Sessions::Apart,

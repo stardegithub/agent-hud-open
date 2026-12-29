@@ -20,6 +20,14 @@ use tauri::Manager;
 
 mod caller;
 use caller::with_caller;
+
+fn scoped_snapshot(snapshot: &Value, params: &Value) -> Value {
+    let mut result = snapshot.clone();
+    if let Some(rows) = result["sessions"].as_array_mut() {
+        rows.retain(|row| agent_hud_messaging::grok_visible(row, &params["grokProject"]));
+    }
+    result
+}
 enum ChannelState {
     Disabled,
     Listening(Server),
@@ -225,8 +233,21 @@ fn handle(
     if published["settings"]["hudTools"] != true {
         return Err("Local tools are disabled".into());
     }
+    let mut params = params;
+    if matches!(
+        method,
+        "snapshot" | "refresh" | "session_detail" | "sessions"
+    ) {
+        if !params.is_object() {
+            return Err("Expected tool arguments".into());
+        }
+        let caller =
+            serde_json::from_value::<agent_hud_messaging::Caller>(params["caller"].clone()).ok();
+        params["grokProject"] =
+            agent_hud_messaging::grok_project(&published, caller.as_ref(), &params);
+    }
     match method {
-        "snapshot" => return Ok(published.as_ref().clone()),
+        "snapshot" => return Ok(scoped_snapshot(&published, &params)),
         "get_hud_screenshot" => return super::picture::capture(app, params),
         _ => {}
     }
@@ -236,7 +257,7 @@ fn handle(
         .as_ref()
         .ok_or("Application data is loading")?;
     match method {
-        "refresh" => Ok(snapshot.as_ref().clone()),
+        "refresh" => Ok(scoped_snapshot(snapshot, &params)),
         "statistics" | "session_detail" | "sessions" => owner.runtime.local_query(method, params),
         "set_setting" => {
             let key = params["key"]
@@ -249,7 +270,7 @@ fn handle(
             if let Some(view) = app.state::<Presentation>().manual_app_edit(key) {
                 crate::coordinator::presentation_changed(app, &view);
             }
-            Ok(owner.snapshot.as_ref().unwrap().as_ref().clone())
+            Ok(scoped_snapshot(owner.snapshot.as_ref().unwrap(), &params))
         }
         "get_hud" | "draft_hud" | "discard_hud_draft" | "finish_hud_edit" => {
             let snapshot = Arc::clone(snapshot);

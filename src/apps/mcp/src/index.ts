@@ -38,7 +38,22 @@ const hostInterval =
     ? Number(process.env.AGENTHUD_HOST_TOOLS_MS)
     : 15_000;
 
+function scopedQuery(
+  method: string,
+  params: Record<string, unknown>,
+  meta: unknown,
+) {
+  const named = caller(meta as Record<string, unknown> | undefined);
+  return guarded(method, named ? { ...params, caller: named } : params);
+}
+
 function registerHud(server: McpServer) {
+  const grokProject = z
+    .string()
+    .optional()
+    .describe(
+      "Grok Build defaults to your session's folder. Only when requested, name another absolute workspace path, or empty for unrooted sessions.",
+    );
   server.registerTool(
     "get_hud",
     {
@@ -100,20 +115,20 @@ function registerHud(server: McpServer) {
     {
       description:
         "Read Agent HUD’s current local snapshot: recent/active display sessions, complete token totals, provider status and capabilities. Historical sessions are paged with hud_sessions. Unavailable data stays unavailable.",
-      inputSchema: z.object({}),
+      inputSchema: z.object({ grokProject }),
       annotations: readOnly,
     },
-    () => guarded("snapshot"),
+    (params, context) => scopedQuery("snapshot", params, context.mcpReq._meta),
   );
   server.registerTool(
     "hud_refresh",
     {
       description:
         "Read the latest snapshot already published by the running app. The app owns background refresh; this tool does not start provider reads or another collector.",
-      inputSchema: z.object({}),
+      inputSchema: z.object({ grokProject }),
       annotations: readOnly,
     },
-    () => guarded("refresh"),
+    (params, context) => scopedQuery("refresh", params, context.mcpReq._meta),
   );
   server.registerTool(
     "hud_session",
@@ -123,6 +138,7 @@ function registerHud(server: McpServer) {
       inputSchema: z
         .object({
           id: z.string().min(1),
+          grokProject,
           messageCursor: z.number().int().nonnegative().optional(),
           messageLimit: z.number().int().min(1).max(200).optional(),
           messageTail: z
@@ -141,7 +157,8 @@ function registerHud(server: McpServer) {
         ),
       annotations: readOnly,
     },
-    (params) => guarded("session_detail", params),
+    (params, context) =>
+      scopedQuery("session_detail", params, context.mcpReq._meta),
   );
   server.registerTool(
     "hud_sessions",
@@ -152,6 +169,7 @@ function registerHud(server: McpServer) {
         offset: z.number().int().min(0).default(0),
         limit: z.number().int().min(1).max(200).default(100),
         scope: z.enum(["recent", "active", "all"]).default("recent"),
+        grokProject,
         source: z.string().min(1).optional(),
         project: z
           .string()
@@ -166,7 +184,7 @@ function registerHud(server: McpServer) {
       }),
       annotations: readOnly,
     },
-    (query) => guarded("sessions", query),
+    (params, context) => scopedQuery("sessions", params, context.mcpReq._meta),
   );
   server.registerTool(
     "hud_statistics",

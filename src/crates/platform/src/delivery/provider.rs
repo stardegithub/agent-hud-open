@@ -386,7 +386,11 @@ mod tests {
             [Claude, Antigravity, DeepSeek]
         );
         assert_eq!(with(Provider::over_acp), [Kimi]);
-        let mut agents = vec![Claude, Codex, Antigravity, DeepSeek, Kimi];
+        let mut agents = vec![Claude, Codex, Antigravity, DeepSeek];
+        if crate::os::OS == agent_hud_agents::Os::Windows {
+            agents.push(Cursor);
+        }
+        agents.push(Kimi);
         let mut started = agents.clone();
         started.extend([Pi, OpenCode]);
         if crate::GEMINI_DESKTOP {
@@ -430,7 +434,9 @@ mod tests {
                 let row = provider.abilities_of(client);
                 let is = (row.takes, row.steer, row.model_per_message, row.starts);
                 let (takes, steer, model, mut starts) = was(provider);
-                if (provider, client) == (Kimi, Cli) {
+                if (provider, client) == (Kimi, Cli)
+                    || (provider == Cursor && crate::os::OS == agent_hud_agents::Os::Windows)
+                {
                     starts = Starts::Agents;
                 }
                 assert_eq!(is, (takes, steer, model, starts), "{provider:?} {client:?}");

@@ -5,7 +5,7 @@ use super::*;
 use agent_hud_platform::delivery::models;
 
 /// The clients whose models may be listed, in the order they are listed.
-const ORDER: [&str; 4] = ["claude", "codex", "antigravity", "deepseek"];
+const ORDER: [&str; 5] = ["claude", "codex", "antigravity", "deepseek", "cursor"];
 /// Whether `client`'s models are listed: where a way of its brand names
 /// the model a new session starts in.
 fn listed(client: &str) -> bool {
@@ -24,7 +24,16 @@ impl Messaging {
                 })
                 .collect(),
             Some(client) if listed(client) => vec![client],
-            Some(_) => return Err("client is claude, codex, antigravity or deepseek".into()),
+            Some(_) => {
+                return Err(format!(
+                    "client must be one of {}",
+                    ORDER
+                        .into_iter()
+                        .filter(|client| listed(client))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))
+            }
         };
         let rows = clients
             .into_iter()

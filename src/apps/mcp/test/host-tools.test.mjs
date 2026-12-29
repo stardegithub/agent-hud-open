@@ -99,6 +99,45 @@ const unnamed = ({ call, ...params }) => {
   return params;
 };
 
+test("Grok Build reads pass the actual caller and the selected workspace", async () => {
+  const fake = engine("workspace", []);
+  const client = await connect(fake.file);
+  try {
+    const grokProject = join(folder, "project");
+    for (const name of [
+      "hud_snapshot",
+      "hud_refresh",
+      "hud_sessions",
+      "hud_session",
+    ]) {
+      await client.callTool({
+        name,
+        arguments:
+          name === "hud_session"
+            ? { id: "example", grokProject }
+            : { grokProject },
+        _meta: { "openai/threadId": "caller" },
+      });
+    }
+    const reads = fake
+      .requests()
+      .filter(({ method }) =>
+        ["snapshot", "refresh", "sessions", "session_detail"].includes(method),
+      );
+    assert.equal(reads.length, 4);
+    for (const { params } of reads) {
+      assert.equal(params.grokProject, grokProject);
+      assert.deepEqual(params.caller, {
+        client: "codex",
+        sessionId: "caller",
+        turnId: null,
+      });
+    }
+  } finally {
+    await client.close();
+  }
+});
+
 test("hud_session reads the latest page separately from forward pagination", async () => {
   const fake = engine("session-pages", []);
   const client = await connect(fake.file);

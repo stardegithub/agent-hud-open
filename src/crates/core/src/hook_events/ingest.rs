@@ -13,6 +13,17 @@ fn newer(slot: &mut Option<HookEvent>, event: &HookEvent) -> bool {
     true
 }
 fn newer_observation(slot: &mut Option<HookEvent>, event: &HookEvent) -> bool {
+    // A daemon heartbeat can be newer than the final update timestamp of the same turn.
+    if event.data["grokBuild"] == true {
+        if slot
+            .as_ref()
+            .is_some_and(|old| old.data["grokBuild"] == true && old.data != event.data)
+        {
+            *slot = Some(event.clone());
+            return true;
+        }
+        return newer(slot, event);
+    }
     let mut merged = event.clone();
     if let Some(old) = slot.as_ref() {
         let same_turn = old.data["turnId"] == event.data["turnId"]
@@ -127,10 +138,10 @@ impl HookEvidence {
                 "completion" => newer(&mut entry.completion, event),
                 "session-observation" => newer_observation(&mut entry.observation, event),
                 "session-forget"
-                    if entry
-                        .observation
-                        .as_ref()
-                        .is_some_and(|old| old.data["turnId"] == event.data["turnId"]) =>
+                    if entry.observation.as_ref().is_some_and(|old| {
+                        old.data["turnId"] == event.data["turnId"]
+                            && old.data["grokBuild"] == event.data["grokBuild"]
+                    }) =>
                 {
                     entry.observation = None;
                     true

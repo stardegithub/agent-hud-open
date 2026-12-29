@@ -18,6 +18,11 @@ pub mod clients;
 mod data_folder;
 pub mod deepseek_plugin;
 pub mod delivery;
+#[cfg(windows)]
+pub mod grok_build;
+#[cfg(not(windows))]
+#[path = "grok_build/unsupported.rs"]
+pub mod grok_build;
 pub mod hooks;
 pub mod hud_tools;
 pub mod json_text;

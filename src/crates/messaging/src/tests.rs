@@ -3,6 +3,8 @@
 //! whatever is queued, Agent HUD's Claude Code and DeepSeek Harness plugins
 //! as their folders, and a Claude Code that runs no process for starts.
 use super::*;
+#[cfg(windows)]
+mod grok_build;
 use agent_hud_core::conversation_feed::{Batch, Fact, Item, Kind as FeedKind, Role};
 use agent_hud_platform::delivery::{
     fixtures::{StartFixture, SESSION as STARTED},

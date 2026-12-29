@@ -370,6 +370,16 @@ impl LocalClients {
                 receipt.reason = None;
                 receipt.clone()
             }),
+            Provider::Cursor if target.thread_id.is_some() => {
+                attempt.settled = true;
+                let thread = target.thread_id.as_deref().unwrap_or_default();
+                crate::grok_build::send(request, thread).map(|turn| {
+                    receipt.state = DeliveryState::Started;
+                    receipt.turn_id = Some(turn);
+                    receipt.reason = None;
+                    receipt.clone()
+                })
+            }
             Provider::Cursor
             | Provider::Trae
             | Provider::WorkBuddy

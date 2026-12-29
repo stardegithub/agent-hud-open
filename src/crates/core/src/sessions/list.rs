@@ -136,7 +136,13 @@ impl AgentHudCore {
         let scoped = super::families::listed(&self.own_lists, &ids, &logs, window, |log| {
             // Internal Project executors remain available by id and for usage,
             // but their original conversation is the root list entry.
-            (!roots || parent.is_some() || !self.is_claude_project_worker(log))
+            let visible = params.get("grokProject").is_none_or(|scope| {
+                log.source != "cursor"
+                    || !self.hook_events.has_evidence("cursor", &log.id)
+                    || crate::projects::grok_visible(&presentation.session(log, None), scope)
+            });
+            visible
+                && (!roots || parent.is_some() || !self.is_claude_project_worker(log))
                 && if let Some(parent) = parent {
                     log.live.parent_id.as_deref() == Some(parent)
                 } else {
@@ -163,6 +169,11 @@ impl AgentHudCore {
                     &existing,
                 )
                 .into_iter()
+                .filter(|row| {
+                    params
+                        .get("grokProject")
+                        .is_none_or(|scope| crate::projects::grok_visible(row, scope))
+                })
                 .map(|row| self.protect_claude_project_extra(row))
                 .filter(|row| self.agent_on(row["source"].as_str().unwrap_or("")))
                 .collect::<Vec<_>>()

@@ -38,7 +38,8 @@ mod send_checks;
 mod sender_commit;
 mod sent;
 mod snapshot;
-pub use snapshot::find_in;
+pub use agent_hud_core::projects::grok_visible;
+pub use snapshot::{find_in, grok_project};
 mod start;
 mod starters;
 mod steer_itself;
@@ -287,7 +288,15 @@ impl Messaging {
         self.sync_targets(host, &extras);
         let caller = caller.map(|caller| self.canonical_caller(host.snapshot, &extras, caller));
         match name {
-            "list_sessions" => Ok(Prepared::Answer(self.list(caller.as_ref(), host, &extras))),
+            "list_sessions" => {
+                let project = grok_project(host.snapshot, caller.as_ref(), arguments);
+                Ok(Prepared::Answer(self.list(
+                    caller.as_ref(),
+                    host,
+                    &extras,
+                    &project,
+                )))
+            }
             "list_models" => self
                 .models(arguments, language(host.snapshot))
                 .map(Prepared::Answer),

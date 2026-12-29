@@ -14,6 +14,7 @@ impl Messaging {
                 .closed(client, Use::Starts, By::Agent, Language::En)
                 .is_none()
             && (client != "deepseek" || self.preferences.deepseek)
+            && (client != "cursor" || self.starts.missing(Provider::Cursor).is_none())
     }
 
     pub(super) fn redirect(

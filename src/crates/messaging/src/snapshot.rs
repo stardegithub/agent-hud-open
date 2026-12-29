@@ -1,6 +1,18 @@
 //! What a call reads from the app's snapshot: its sessions and language.
 use super::*;
 
+/// The relay supplies the caller. A named workspace is an explicit cross-project query.
+pub fn grok_project(snapshot: &Value, caller: Option<&Caller>, arguments: &Value) -> Value {
+    if let Some(folder) = arguments.get("grokProject") {
+        return folder.clone();
+    }
+    caller
+        .and_then(|c| find_in(snapshot, &c.client, &c.session_id))
+        .and_then(|row| row["cwd"].as_str())
+        .filter(|cwd| !cwd.is_empty())
+        .map_or(Value::Null, |cwd| json!(cwd))
+}
+
 pub(crate) fn language(snapshot: &Value) -> Language {
     snapshot["language"]
         .as_str()
@@ -31,17 +43,28 @@ pub(crate) fn sessions_targets(snapshot: &Value) -> Vec<SessionTarget> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|session| {
-            let provider = Provider::parse(session["source"].as_str()?)?;
-            let id = session["id"].as_str()?;
-            Some(SessionTarget {
-                provider,
-                session_id: id.into(),
-                thread_id: (provider == Provider::Codex).then(|| id.into()),
-                parent_id: session["parentId"].as_str().map(str::to_owned),
-            })
-        })
+        .filter_map(session_target)
         .collect()
+}
+
+/// Only a live Agent Host observation selects the desktop pipe. Imported
+/// editor conversations may have the same UUID on disk.
+pub(crate) fn session_target(session: &Value) -> Option<SessionTarget> {
+    let provider = Provider::parse(session["source"].as_str()?)?;
+    let id = session["id"].as_str()?;
+    let thread_id = match provider {
+        Provider::Codex => Some(id),
+        Provider::Cursor if session["evidence"] == "grok-build" => {
+            Some(id.strip_prefix("cursor:")?)
+        }
+        _ => None,
+    };
+    Some(SessionTarget {
+        provider,
+        session_id: id.into(),
+        thread_id: thread_id.map(str::to_owned),
+        parent_id: session["parentId"].as_str().map(str::to_owned),
+    })
 }
 /// Whether two ids name one session. The snapshot puts the client before
 /// some clients' ids (`antigravity:…`, `deepseek:…`); the session's own

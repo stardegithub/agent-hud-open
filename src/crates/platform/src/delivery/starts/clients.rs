@@ -395,6 +395,7 @@ impl SessionStarts {
         match provider {
             Provider::Claude => Ok(claude::models(&self.config.claude_config)),
             Provider::Codex => codex::models(&self.config),
+            Provider::Cursor => crate::grok_build::models(&self.config.home),
             // The list of whichever starts a new session.
             Provider::Antigravity if !self.agy_starts() => antigravity::models(),
             Provider::Antigravity => self.antigravity_cli_models(),

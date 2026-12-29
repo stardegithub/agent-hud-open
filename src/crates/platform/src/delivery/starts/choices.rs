@@ -116,7 +116,7 @@ impl SessionStarts {
     }
     pub(super) fn default_desktop(&self, provider: Provider) -> bool {
         match provider {
-            Provider::Gemini => true,
+            Provider::Gemini | Provider::Cursor => true,
             Provider::Claude => self.config.claude().is_none() && self.desktop(provider),
             Provider::Codex => {
                 self.desktop(provider)
@@ -158,6 +158,7 @@ impl SessionStarts {
                 start_way(provider, desktop).is_some_and(|w| w.can(Can::StartModel))
             }
             Provider::Antigravity => true,
+            Provider::Cursor => desktop && crate::brand::lists_models("cursor") == Some(true),
             Provider::DeepSeek => !crate::delivery::deepseek::no_session_selector(),
             // Its ACP server takes a model before the first prompt; over KAP
             // it starts in its own.

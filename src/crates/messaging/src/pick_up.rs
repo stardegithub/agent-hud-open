@@ -271,7 +271,9 @@ pub(crate) fn pick_up_receipt(message: &Message, answer: &mut Value, language: L
     if message.pick_up {
         answer["id"] = message.id.as_str().into();
         answer["replies"] = "pickUp".into();
-        answer["note"] = words::pick_up(language).into();
+        if message.to.client != "cursor" || message.state != "started" {
+            answer["note"] = words::pick_up(language).into();
+        }
     }
 }
 
