@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { constants } from "node:os";
+import { checkRelease, releaseEnv } from "./windows-release.mjs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -129,10 +130,11 @@ function checkRustHost(platform, env, run) {
   return target;
 }
 
-export function executePlan(plan, run = spawnSync) {
+export function executePlan(plan, run = spawnSync, env = process.env) {
   for (const item of plan.commands) {
     const result = run(item.command, item.args, {
       cwd: item.cwd,
+      env,
       stdio: "inherit",
       shell: item.shell === true,
     });
@@ -158,11 +160,16 @@ export function main(args = process.argv.slice(2)) {
       process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
       return 0;
     }
-    const target = checkRustHost(options.platform, process.env, spawnSync);
+    let env = process.env;
+    const target = checkRustHost(options.platform, env, spawnSync);
     process.stdout.write(
       `Building ${options.component} for ${options.platform} (${target}), ${plan.profile}${options.bundle ? ", bundles enabled" : ", executable only"}.\n`,
     );
-    return executePlan(plan);
+    const windowsRelease = plan.platform === "windows" && !options.debug;
+    if (windowsRelease) env = releaseEnv(root, env, target);
+    const status = executePlan(plan, spawnSync, env);
+    if (windowsRelease && status === 0) checkRelease(root, env, plan.component);
+    return status;
   } catch (error) {
     process.stderr.write(
       `Build error: ${error instanceof Error ? error.message : String(error)}\n`,
