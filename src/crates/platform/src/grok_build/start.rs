@@ -9,7 +9,18 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 pub(crate) fn available(home: &Path) -> bool {
-    super::daemon_dir(home).is_some_and(|dir| pipe::available(&dir))
+    super::daemon_dir(home).is_some_and(|dir| pipe::available(&dir)) && desktop_id().is_ok()
+}
+
+fn desktop_id() -> Result<String> {
+    let id = std::env::var_os("APPDATA")
+        .map(std::path::PathBuf::from)
+        .and_then(|dir| std::fs::read_to_string(dir.join("Cursor/molten/client-instance-id")).ok())
+        .and_then(|text| uuid::Uuid::parse_str(text.trim()).ok())
+        .filter(|id| !id.is_nil());
+    id.map(|id| id.to_string()).ok_or_else(|| {
+        Failure::Unavailable("Open the signed-in Cursor desktop to initialize its client ID".into())
+    })
 }
 
 fn profile(home: &Path) -> Result<std::path::PathBuf> {
@@ -78,25 +89,37 @@ async fn requested_model(client: &mut Client, asked: &str) -> Result<Value> {
     Ok(resolved["requestedModel"].take())
 }
 
-fn create_request(session: &str, folder: &Path) -> Result<Value> {
+fn create_request(session: &str, desktop: &str, folder: &Path) -> Result<Value> {
     let path = folder
         .to_str()
         .filter(|_| folder.is_absolute() && folder.is_dir())
         .ok_or_else(|| {
             Failure::InvalidInput("Grok Build requires an existing local project folder".into())
         })?;
-    // Leave ownership with the signed-in desktop. An invented clientInstanceId
-    // creates a session whose turns fail with "Sign in required".
-    // SURFACE_TO_USER keeps permission requests in the desktop.
-    Ok(json!({"sessionId":session,"local":{},
-        "sessionOptions":{"workspacePaths":[path],"interactionPolicy":3}}))
+    Ok(
+        json!({"sessionId":session,"clientInstanceId":desktop,"local":{},
+        "sessionOptions":{"workspacePaths":[path],"interactionPolicy":3}}),
+    )
+}
+
+/// Windows Cursor uses the host shell for ASK_EVERY_TIME. Each command still needs approval.
+fn permissions(session: &str, desktop: &str) -> Value {
+    const ASK_EVERY_TIME: u8 = 3;
+    const WORKSPACE: u8 = 2;
+    const INSECURE_NONE: u8 = 1;
+    json!({"sessionId":session,"clientInstanceId":desktop,"permissions":{
+        "approvalMode":ASK_EVERY_TIME,"readBoundary":WORKSPACE,
+        "userConfiguredPolicy":{"type":INSECURE_NONE,"readBoundary":WORKSPACE},
+        "promptWorkspaceWrites":true,"smartAllowlistEnabled":false
+    }})
 }
 
 pub(crate) fn start(home: &Path, folder: &Path, request: &StartRequest) -> Result<StartReceipt> {
     let session = uuid::Uuid::new_v4().to_string();
-    let create = create_request(&session, folder)?;
+    let desktop = desktop_id()?;
+    let create = create_request(&session, &desktop, folder)?;
     let dir = profile(home)?;
-    let mut client_data = json!({"sessionId":session,
+    let mut client_data = json!({"sessionId":session,"clientInstanceId":desktop,
         "messageId":request.request_id,"text":request.text});
     // Resolve before creating anything. An invalid model must not leave an empty conversation.
     let result = pipe::blocking(async {
@@ -105,6 +128,18 @@ pub(crate) fn start(home: &Path, folder: &Path, request: &StartRequest) -> Resul
             client_data["requestedModel"] = requested_model(&mut client, model).await?;
         }
         client.call("CreateSession", create).await?;
+        let pushed = client
+            .call(
+                "PushAgentHostSessionPermissions",
+                permissions(&session, &desktop),
+            )
+            .await;
+        if !matches!(pushed, Ok(ref response) if response["accepted"] == true) {
+            return Ok(Err(Failure::Rejected(
+                "Cursor did not confirm session permissions. The first message was not sent."
+                    .into(),
+            )));
+        }
         Ok(client.call("SendMessage", client_data).await)
     })?;
     let mut receipt = StartReceipt::blank(Provider::Cursor, request.request_id.clone());
@@ -165,12 +200,25 @@ mod tests {
     #[test]
     fn local_start_passes_the_exact_folder_and_rejects_missing_paths() {
         let base = std::env::temp_dir();
-        let request = create_request("session", &base).unwrap();
-        assert!(request.get("clientInstanceId").is_none());
+        let request = create_request("session", "desktop", &base).unwrap();
+        let push = permissions("session", "desktop");
+        assert_eq!(request["clientInstanceId"], "desktop");
+        assert_eq!(request["clientInstanceId"], push["clientInstanceId"]);
+        assert_eq!(request["sessionId"], push["sessionId"]);
+        assert_eq!(push["permissions"]["approvalMode"], 3);
+        assert_eq!(push["permissions"]["userConfiguredPolicy"]["type"], 1);
+        assert_eq!(push["permissions"]["readBoundary"], 2);
+        assert_eq!(push["permissions"]["promptWorkspaceWrites"], true);
+        assert_eq!(request["sessionOptions"]["interactionPolicy"], 3);
         assert_eq!(request["sessionOptions"]["workspacePaths"], json!([base]));
         assert!(request["local"].is_object());
         assert!(request.get("cloud").is_none());
-        assert!(create_request("session", Path::new(".")).is_err());
-        assert!(create_request("session", &base.join(uuid::Uuid::new_v4().to_string())).is_err());
+        assert!(create_request("session", "desktop", Path::new(".")).is_err());
+        assert!(create_request(
+            "session",
+            "desktop",
+            &base.join(uuid::Uuid::new_v4().to_string())
+        )
+        .is_err());
     }
 }

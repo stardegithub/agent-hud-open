@@ -83,10 +83,41 @@ impl Client {
     }
 
     pub(super) async fn call(&mut self, method: &str, data: Value) -> Result<Value> {
+        let mut body = self.request(method, data, false).await?;
+        let mut bytes = Vec::new();
+        while let Some(part) = next_chunk(&mut body).await? {
+            if bytes.len() + part.len() > MAX_BYTES {
+                return Err(Failure::AcceptanceUncertain);
+            }
+            bytes.extend_from_slice(&part);
+        }
+        serde_json::from_slice(&bytes).map_err(|_| Failure::AcceptanceUncertain)
+    }
+
+    pub(super) async fn watch(&mut self, session: &str) -> Result<h2::RecvStream> {
+        self.request(
+            "WatchSessionInteractions",
+            serde_json::json!({"sessionId":session}),
+            true,
+        )
+        .await
+    }
+
+    async fn request(
+        &mut self,
+        method: &str,
+        data: Value,
+        streaming: bool,
+    ) -> Result<h2::RecvStream> {
+        let content_type = if streaming {
+            "application/connect+json"
+        } else {
+            "application/json"
+        };
         let request = http::Request::post(format!(
             "http://localhost/agent.v1.AgentHostService/{method}"
         ))
-        .header("content-type", "application/json")
+        .header("content-type", content_type)
         .header("connect-protocol-version", "1")
         .body(())
         .map_err(|_| unavailable())?;
@@ -97,29 +128,37 @@ impl Client {
             .0
             .send_request(request, false)
             .map_err(|_| unavailable())?;
+        let mut payload = data.to_string().into_bytes();
+        if streaming {
+            let mut frame = vec![0];
+            frame.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+            frame.append(&mut payload);
+            payload = frame;
+        }
         stream
-            .send_data(Bytes::from(data.to_string()), true)
+            .send_data(Bytes::from(payload), true)
             .map_err(|_| unavailable())?;
         // Once a body has gone out, a lost response cannot justify resubmission.
         let response = response.await.map_err(|_| Failure::AcceptanceUncertain)?;
         let status = response.status();
-        let mut body = response.into_body();
-        let mut bytes = Vec::new();
-        while let Some(next) = body.data().await {
-            let part = next.map_err(|_| Failure::AcceptanceUncertain)?;
-            if bytes.len() + part.len() > 4 * 1024 * 1024 {
-                return Err(Failure::AcceptanceUncertain);
-            }
-            bytes.extend_from_slice(&part);
-            body.flow_control()
-                .release_capacity(part.len())
-                .map_err(|_| Failure::AcceptanceUncertain)?;
-        }
         if !status.is_success() {
             return Err(Failure::Rejected(format!("Grok Build {method}: {status}")));
         }
-        serde_json::from_slice(&bytes).map_err(|_| Failure::AcceptanceUncertain)
+        Ok(response.into_body())
     }
+}
+
+pub(super) const MAX_BYTES: usize = 4 * 1024 * 1024;
+
+pub(super) async fn next_chunk(body: &mut h2::RecvStream) -> Result<Option<Bytes>> {
+    let Some(next) = body.data().await else {
+        return Ok(None);
+    };
+    let part = next.map_err(|_| Failure::AcceptanceUncertain)?;
+    body.flow_control()
+        .release_capacity(part.len())
+        .map_err(|_| Failure::AcceptanceUncertain)?;
+    Ok(Some(part))
 }
 
 pub(super) fn run<T>(work: impl Future<Output = Result<T>>) -> Result<T> {

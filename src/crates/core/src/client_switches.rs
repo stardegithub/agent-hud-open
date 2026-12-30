@@ -78,7 +78,7 @@ impl AgentHudCore {
     /// answering is on for the session's client, by its own page or by the
     /// switch for every agent (`agents::switches`). A session whose client is
     /// unknown is answered here while any client of its agent is.
-    pub(crate) fn answers_on(&self, source: &str, client: Option<&str>) -> bool {
+    pub fn answers_on(&self, source: &str, client: Option<&str>) -> bool {
         let on = |id: &str| switches::ANSWER.on_for(&self.settings, id);
         match client {
             Some(id) => on(id),

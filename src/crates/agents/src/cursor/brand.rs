@@ -8,7 +8,7 @@ use crate::brand::{Brand, Can, Engine, Fit, Fitting, Kind, Means, Sessions, Swit
 /// Turn-end delivery only. Cursor's Windows runner pipes JSON through PowerShell.
 static STOP: Way = Way::new(Means::Hooks, &[Can::TurnEnd, Can::Status]);
 static GROK_BUILD: Way =
-    Way::new(Means::Queue, &[Can::Start, Can::StartModel]).on(&[crate::Os::Windows]);
+    Way::new(Means::Queue, &[Can::Start, Can::StartModel, Can::Answer]).on(&[crate::Os::Windows]);
 const FITTINGS_WITH_TOOLS: &[Fit] = &[
     Fit::everywhere(Fitting::Hooks),
     Fit::everywhere(Fitting::Tools),

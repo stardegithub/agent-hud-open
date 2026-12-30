@@ -202,6 +202,9 @@ impl SessionStarts {
             ..level(id, name)
         };
         match provider {
+            Provider::Cursor if crate::grok_build::available(&self.config.home) => {
+                vec![level("default", "Follow Agent HUD")]
+            }
             Provider::Claude => vec![
                 level("default", "Ask before edits"),
                 level("acceptEdits", "Accept edits"),

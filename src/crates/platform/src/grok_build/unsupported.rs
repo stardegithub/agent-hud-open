@@ -27,6 +27,8 @@ pub(crate) fn start(_: &Path, _: &Path, _: &StartRequest) -> Result<StartReceipt
 pub struct Monitor;
 
 impl Monitor {
+    pub fn sync_approvals(&mut self, _: Option<agent_hud_core::requests::Requests>) {}
+
     pub fn poll(&mut self) -> Vec<HookEvent> {
         Vec::new()
     }

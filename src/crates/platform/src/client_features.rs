@@ -147,6 +147,17 @@ mod tests {
     }
 
     #[test]
+    fn cursor_desktop_approvals_are_available_on_windows() {
+        for os in [Os::Windows, Os::MacOs, Os::Linux] {
+            let features = client_features_on(os, Access::BUILT_IN);
+            assert_eq!(
+                features["cursor"].iter().any(|name| name == "answer"),
+                os == Os::Windows
+            );
+        }
+    }
+
+    #[test]
     fn talk_matches_os_hook_support_for_every_message_client() {
         let posix_only = ["trae", "trae-cn", "codebuddy", "kimi"];
         // Antigravity too, on its language server's route

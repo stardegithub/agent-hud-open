@@ -1,4 +1,5 @@
 //! The local desktop owns these sessions. Only its current, unarchived roots receive messages.
+mod approvals;
 mod pipe;
 mod profile;
 pub use profile::daemon_dir;
@@ -115,10 +116,15 @@ pub struct Monitor {
     last: Option<Instant>,
     reading: Option<Receiver<Result<Sessions>>>,
     known: Sessions,
+    approvals: approvals::Watches,
     failures: u8,
 }
 
 impl Monitor {
+    pub fn sync_approvals(&mut self, requests: Option<agent_hud_core::requests::Requests>) {
+        self.approvals.sync(&self.known, requests);
+    }
+
     pub fn poll(&mut self) -> Vec<HookEvent> {
         let mut updates = Vec::new();
         if let Some(rx) = &self.reading {

@@ -197,9 +197,13 @@ impl Runtime {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .drain_events();
-        if self.discover_host && self.agent_on("cursor") {
+        let cursor = self.discover_host && self.agent_on("cursor");
+        if cursor {
             events.extend(self.grok_build.poll());
         }
+        let answer = cursor && self.core.answers_on("cursor", Some("cursor"));
+        self.grok_build
+            .sync_approvals(answer.then(|| self.core.requests()));
         let events = events
             .into_iter()
             .filter(|event| {
