@@ -1,5 +1,6 @@
 //! The local desktop owns these sessions. Only its current, unarchived roots receive messages.
 mod approvals;
+mod legacy;
 mod pipe;
 mod profile;
 pub use profile::daemon_dir;
@@ -204,7 +205,7 @@ pub(crate) fn send(request: &SendRequest, thread: &str) -> Result<String> {
 async fn send_text(dir: &Path, id: &str, text: &str) -> Result<String> {
     let mut client = pipe::Client::connect(dir).await?;
     let query = json!({"sessionId":id,"allWorkspaces":true,"includeChildren":false,"limit":1});
-    let result = client.call("ListSessions", query).await?;
+    let result = client.call("ListSessions", query.clone()).await?;
     let row = result["sessions"]
         .get(0)
         .filter(|row| row["sessionId"] == id && listed(row))
@@ -216,12 +217,31 @@ async fn send_text(dir: &Path, id: &str, text: &str) -> Result<String> {
     } else if row["modelId"].is_string() {
         message["modelId"] = row["modelId"].clone();
     }
+    // The host selects the active desktop when it queues an idle root's first owned turn.
+    let desktop = if legacy::needs_repair(dir, id, row) {
+        let desktop = start::desktop_id()?;
+        message["clientInstanceId"] = json!(desktop);
+        Some(desktop)
+    } else {
+        None
+    };
     let accepted = client.call("SendMessage", message).await?;
-    accepted["turnId"]
+    let turn = accepted["turnId"]
         .as_str()
         .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .ok_or(Failure::AcceptanceUncertain)
+        .ok_or(Failure::AcceptanceUncertain)?;
+    if let Some(desktop) = desktop {
+        // Never change another turn's permissions or retry an already accepted message.
+        let current = client.call("ListSessions", query).await;
+        let ours = current.as_ref().is_ok_and(|result| {
+            let active = &result["sessions"][0];
+            active["sessionId"] == id && active["runningTurnId"] == turn
+        });
+        if !ours || !start::push_permissions(&mut client, id, &desktop).await {
+            eprintln!("Cursor accepted the turn but did not confirm legacy session permissions");
+        }
+    }
+    Ok(turn.to_owned())
 }
 
 #[cfg(test)]

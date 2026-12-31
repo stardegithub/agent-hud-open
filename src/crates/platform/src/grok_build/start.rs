@@ -12,7 +12,7 @@ pub(crate) fn available(home: &Path) -> bool {
     super::daemon_dir(home).is_some_and(|dir| pipe::available(&dir)) && desktop_id().is_ok()
 }
 
-fn desktop_id() -> Result<String> {
+pub(super) fn desktop_id() -> Result<String> {
     let id = std::env::var_os("APPDATA")
         .map(std::path::PathBuf::from)
         .and_then(|dir| std::fs::read_to_string(dir.join("Cursor/molten/client-instance-id")).ok())
@@ -89,6 +89,8 @@ async fn requested_model(client: &mut Client, asked: &str) -> Result<Value> {
     Ok(resolved["requestedModel"].take())
 }
 
+pub(super) const HUD_INTERACTION_POLICY: u8 = 3;
+
 fn create_request(session: &str, desktop: &str, folder: &Path) -> Result<Value> {
     let path = folder
         .to_str()
@@ -98,7 +100,7 @@ fn create_request(session: &str, desktop: &str, folder: &Path) -> Result<Value> 
         })?;
     Ok(
         json!({"sessionId":session,"clientInstanceId":desktop,"local":{},
-        "sessionOptions":{"workspacePaths":[path],"interactionPolicy":3}}),
+        "sessionOptions":{"workspacePaths":[path],"interactionPolicy":HUD_INTERACTION_POLICY}}),
     )
 }
 
@@ -112,6 +114,16 @@ fn permissions(session: &str, desktop: &str) -> Value {
         "userConfiguredPolicy":{"type":INSECURE_NONE,"readBoundary":WORKSPACE},
         "promptWorkspaceWrites":true,"smartAllowlistEnabled":false
     }})
+}
+
+pub(super) async fn push_permissions(client: &mut Client, session: &str, desktop: &str) -> bool {
+    let pushed = client
+        .call(
+            "PushAgentHostSessionPermissions",
+            permissions(session, desktop),
+        )
+        .await;
+    matches!(pushed, Ok(response) if response["accepted"] == true)
 }
 
 pub(crate) fn start(home: &Path, folder: &Path, request: &StartRequest) -> Result<StartReceipt> {
@@ -128,13 +140,7 @@ pub(crate) fn start(home: &Path, folder: &Path, request: &StartRequest) -> Resul
             client_data["requestedModel"] = requested_model(&mut client, model).await?;
         }
         client.call("CreateSession", create).await?;
-        let pushed = client
-            .call(
-                "PushAgentHostSessionPermissions",
-                permissions(&session, &desktop),
-            )
-            .await;
-        if !matches!(pushed, Ok(ref response) if response["accepted"] == true) {
+        if !push_permissions(&mut client, &session, &desktop).await {
             return Ok(Err(Failure::Rejected(
                 "Cursor did not confirm session permissions. The first message was not sent."
                     .into(),
