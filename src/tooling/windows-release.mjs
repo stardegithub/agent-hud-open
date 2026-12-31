@@ -72,7 +72,8 @@ export function checkRelease(root, env, component) {
   const output = join(target, env.CARGO_BUILD_TARGET || "", "release");
   const names = ["agent-hud-engine.exe"];
   if (component === "desktop")
-    names.push("Agent HUD.exe", "agent-hud-acp.exe", "agent-hud-mcp.exe");
+    names.push("agent-hud-acp.exe", "agent-hud-mcp.exe", "Agent HUD.exe");
+  const files = [];
   const markers = buildPaths(root, env)
     .flatMap(([path]) => [path, path.replaceAll("\\", "/")])
     .flatMap((path) => [Buffer.from(path), Buffer.from(path, "utf16le")]);
@@ -91,5 +92,11 @@ export function checkRelease(root, env, component) {
           "Agent HUD.exe does not match the selected hook owner.",
         );
     }
+    files.push({
+      name,
+      source: join(output, name),
+      hash: createHash("sha256").update(bytes).digest("hex"),
+    });
   }
+  return files;
 }

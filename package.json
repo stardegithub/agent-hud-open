@@ -12,6 +12,8 @@
     "build:platform": "node src/tooling/build.mjs",
     "build:macos": "node src/tooling/build.mjs --platform macos",
     "build:windows": "node src/tooling/build.mjs --platform windows",
+    "deploy:windows": "pnpm run build:windows && node src/tooling/deploy-windows.mjs",
+    "verify:windows": "node src/tooling/deploy-windows.mjs --verify",
     "build:linux": "node src/tooling/build.mjs --platform linux",
     "mcp:build": "pnpm --filter @agent-hud/mcp run build",
     "prepare:resources": "node src/tooling/package-resources.mjs --directory-only",

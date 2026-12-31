@@ -3,7 +3,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 const relay = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 const tsx = import.meta.resolve("tsx");
 const folder = mkdtempSync(join(tmpdir(), "agent-hud-mcp-"));
-after(() => rmSync(folder, { recursive: true, force: true }));
+// Windows may still be releasing the last mock engine after the relay closes.
+after(() => rm(folder, { recursive: true, force: true, maxRetries: 6 }));
 
 /** An engine that answers host_tools with `tools` (or fails it) and writes down every
  * request. `tools` may be read again for each request from a file the test changes. */
