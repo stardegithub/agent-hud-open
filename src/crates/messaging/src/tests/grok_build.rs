@@ -93,6 +93,45 @@ fn grok_build_limits_listing_to_one_workspace() {
     );
 }
 
+#[test]
+fn a_picked_up_cursor_answer_finishes_the_execution_in_both_message_views() {
+    let mut world = World::on();
+    // Reuse the test driver's labelled prompt without starting a real desktop.
+    let sent = world.send(("claude", CLAUDE), CODEX, "Read this");
+    let id = sent["id"].as_str().unwrap();
+    let prompt = world.codex.0.lock().unwrap()[0].text.clone();
+    let target = "cursor:local";
+    let message = world
+        .messaging
+        .journal
+        .messages_mut()
+        .find(|m| m.id == id)
+        .unwrap();
+    message.to.client = "cursor".into();
+    message.to.session_id = target.into();
+    message.pick_up = true;
+    message.sent_at_ms = transcript::at("2026-10-22T01:00:00Z");
+    let end = "2026-10-22T01:02:00Z";
+    world.snapshot["sessions"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "source":"cursor", "id":target, "evidence":"grok-build",
+            "state":"idle", "liveFacts":{"endedAt":end}
+        }));
+    world.transcripts.prompt(target, "turn", &prompt);
+    world.transcripts.reply(target, "turn", "Done");
+    world.maintain(transcript::at(end) + 5_000);
+    let caller = Some(("claude", CLAUDE));
+    let detail = world.call(caller, "get_message", json!({"id":id}));
+    assert_eq!(detail["reply"]["state"], "replied");
+    let list = world.call(caller, "list_messages", json!({"direction":"sent"}));
+    for row in [&detail, &list["messages"][0]] {
+        assert_eq!(row["execution"]["state"], "ended");
+        assert_eq!(row["execution"]["endedAtMs"], transcript::at(end));
+    }
+}
+
 fn live_core(world: &World) -> AgentHudCore {
     let mut core = AgentHudCore::new(vec![], world.fixture.root.join("core"));
     let platform = agent_hud_platform::NativePlatform::new().unwrap();
@@ -191,6 +230,8 @@ fn grok_build_live_round_trip() {
                 .unwrap();
             let reply = &replies["reply"];
             if reply["state"] == "replied" {
+                assert_eq!(replies["execution"]["state"], "ended");
+                assert!(replies["execution"]["endedAtMs"].is_number());
                 assert!(reply["replies"][0]["text"]
                     .as_str()
                     .is_some_and(|s| s.trim() == marker));

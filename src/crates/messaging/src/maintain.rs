@@ -51,8 +51,21 @@ impl Messaging {
                 continue;
             };
             // The daemon can report completion just before it flushes the final line.
-            if m.to.client == "cursor" && found.answer.is_none() {
-                continue;
+            if m.to.client == "cursor" {
+                if found.answer.is_none() {
+                    continue;
+                }
+                // Agent Host acknowledges delivery but doesn't update the receipt
+                // when the turn ends. Save completion before fly_answers skips it.
+                m.ended_at_ms = Some(
+                    found
+                        .ended_at
+                        .as_ref()
+                        .and_then(Value::as_str)
+                        .map(transcript::at)
+                        .filter(|at| *at >= m.sent_at_ms)
+                        .unwrap_or(now),
+                );
             }
             m.turn = Some(found.turn);
             m.answered = true;
