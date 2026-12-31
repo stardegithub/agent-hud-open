@@ -370,6 +370,21 @@ impl LocalClients {
                 receipt.reason = None;
                 receipt.clone()
             }),
+            Provider::WorkBuddy
+                if target.thread_id.is_some()
+                    && request.session_id.strip_prefix("workbuddy:")
+                        == target.thread_id.as_deref() =>
+            {
+                attempt.settled = true;
+                let thread = target.thread_id.as_deref().unwrap_or_default();
+                workbuddy::send(thread, &request.text).map(|turn| {
+                    receipt.state = DeliveryState::Started;
+                    receipt.channel = Some(Means::Queue);
+                    receipt.turn_id = Some(turn);
+                    receipt.reason = None;
+                    receipt.clone()
+                })
+            }
             Provider::Cursor if target.thread_id.is_some() => {
                 attempt.settled = true;
                 let thread = target.thread_id.as_deref().unwrap_or_default();

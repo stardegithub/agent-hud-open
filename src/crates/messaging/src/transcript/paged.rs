@@ -124,7 +124,11 @@ pub(super) fn answer(host: &Host<'_>, message: &Message) -> Option<Found> {
             later = true;
             return false;
         }
-        if same && row["role"] == "assistant" && row["toolCall"].is_null() {
+        if same
+            && row["role"] == "assistant"
+            && row["toolCall"].is_null()
+            && (message.to.client != "workbuddy" || row["isThinking"] != true)
+        {
             if let Some(text) = row["text"].as_str().filter(|text| !text.trim().is_empty()) {
                 last = Some(text.to_owned());
             }
@@ -174,8 +178,12 @@ pub(super) fn answer(host: &Host<'_>, message: &Message) -> Option<Found> {
             None => began_since(live),
         })
     };
-    let done = later || (latest && ended_at.is_some());
-    if done && last.is_none() && latest && !grok_build {
+    // WorkBuddy's desktop tasks write the labelled prompt and answer without a Stop hook.
+    let workbuddy = message.to.client == "workbuddy" && message.state == "started";
+    let done = later
+        || (latest && ended_at.is_some())
+        || (workbuddy && session.is_some_and(|s| s["state"] == "idle") && last.is_some());
+    if done && last.is_none() && latest && !grok_build && !workbuddy {
         last = live
             .and_then(|live| live["message"].as_str())
             .filter(|s| !s.trim().is_empty())

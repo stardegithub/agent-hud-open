@@ -116,7 +116,7 @@ impl SessionStarts {
     }
     pub(super) fn default_desktop(&self, provider: Provider) -> bool {
         match provider {
-            Provider::Gemini | Provider::Cursor => true,
+            Provider::Gemini | Provider::Cursor | Provider::WorkBuddy => true,
             Provider::Claude => self.config.claude().is_none() && self.desktop(provider),
             Provider::Codex => {
                 self.desktop(provider)

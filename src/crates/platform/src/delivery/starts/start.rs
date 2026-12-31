@@ -325,14 +325,15 @@ impl SessionStarts {
             }
             provider if provider.over_acp() => self.start_over_acp(&folder, &request),
             Provider::Cursor => crate::grok_build::start(&self.config.home, &folder, &request),
-            Provider::Trae
-            | Provider::WorkBuddy
-            | Provider::ZCode
-            | Provider::Qoder
-            | Provider::Kimi => Err(Failure::Unsupported(format!(
-                "Agent HUD does not start {} sessions",
-                request.provider.as_str()
-            ))),
+            Provider::WorkBuddy => {
+                crate::delivery::workbuddy::start(&self.config.home, &folder, &request)
+            }
+            Provider::Trae | Provider::ZCode | Provider::Qoder | Provider::Kimi => {
+                Err(Failure::Unsupported(format!(
+                    "Agent HUD does not start {} sessions",
+                    request.provider.as_str()
+                )))
+            }
         };
         match result {
             // The level it was started in, which the session's mode shows

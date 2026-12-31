@@ -185,6 +185,7 @@ impl Messaging {
         }
         match client {
             "gemini" => (json!(self.clients.takes_words(Provider::Gemini,id)), "Gemini Desktop Chat · macOS Accessibility".into()),
+            "workbuddy" if delivery::workbuddy::idle_thread(rows.0).is_some() => (json!(true), "WorkBuddy Desktop".into()),
             "cursor" if rows.0["evidence"] == "grok-build" => (json!(true), "Grok Build · Agent Host".into()),
             "claude" if !self.preferences.claude => (json!(false), CLAUDE_MESSAGES_OFF.into()),
             "claude" if loaded.contains(id) => (json!(true), words::claude_ready(language)),

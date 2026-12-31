@@ -5,6 +5,8 @@
 use super::*;
 #[cfg(windows)]
 mod grok_build;
+#[cfg(windows)]
+mod workbuddy;
 use agent_hud_core::conversation_feed::{Batch, Fact, Item, Kind as FeedKind, Role};
 use agent_hud_platform::delivery::{
     fixtures::{StartFixture, SESSION as STARTED},
