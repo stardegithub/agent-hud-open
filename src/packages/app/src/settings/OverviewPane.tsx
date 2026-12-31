@@ -180,7 +180,7 @@ export function OverviewPane({
               "agents",
             )}
             {setting(
-              config.hasNotch ? t("Mode") : t("HUD"),
+              config.hasNotch ? t("Mode") : "HUD",
               [
                 config.mode === "notch" ? t("Notch") : t("Floating"),
                 config.autoHide ? t("Hides when idle") : null,
