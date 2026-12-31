@@ -41,11 +41,6 @@ impl Messaging {
                 && m.replied_by.is_none()
                 && !m.to.session_id.is_empty()
                 && (m.to.client == "gemini"
-                    || (m.to.client == "workbuddy"
-                        && m.pick_up
-                        && m.state == "started"
-                        && find_in(host.snapshot, "workbuddy", &m.to.session_id)
-                            .is_some_and(|s| s["state"] == "idle"))
                     || (m.to.client == "cursor"
                         && m.pick_up
                         && find_in(host.snapshot, "cursor", &m.to.session_id).is_some_and(|s| {
@@ -56,14 +51,14 @@ impl Messaging {
                 continue;
             };
             // The daemon can report completion just before it flushes the final line.
-            if m.to.client != "gemini" && found.answer.is_none() {
+            if m.to.client == "cursor" && found.answer.is_none() {
                 continue;
             }
             m.turn = Some(found.turn);
             m.answered = true;
             m.followed = true;
             changed = true;
-            let expires = if m.to.client != "gemini" {
+            let expires = if m.to.client == "cursor" {
                 flights::TRACK_MS
             } else {
                 120_000

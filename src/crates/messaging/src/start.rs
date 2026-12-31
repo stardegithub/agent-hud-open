@@ -94,7 +94,7 @@ impl Messaging {
             return Ok(refused_as(reason::CANNOT_START, &why).into());
         };
         let asked = match arguments["folder"].as_str() {
-            None if matches!(client, "gemini" | "workbuddy") => String::new(),
+            None if client == "gemini" => String::new(),
             Some(folder) => folder.to_owned(),
             None => find_in(host.snapshot, &caller.client, &caller.session_id)
                 .and_then(|session| session["cwd"].as_str())
@@ -161,12 +161,12 @@ impl Messaging {
             .map(|m| (m.form, m.asked))
             .unwrap_or_else(|| self.shape(arguments, false));
         let from = party(host.snapshot, &caller.client, &caller.session_id);
-        // These desktops return ordinary assistant text through get_replies.
-        let desktop_reply = matches!(provider, Provider::Cursor | Provider::WorkBuddy);
+        // The local Agent Host returns ordinary assistant text through get_replies.
+        let grok_build = provider == Provider::Cursor;
         let delivered = words::compose(
             language,
             form,
-            ask && !desktop_reply,
+            ask && !grok_build,
             &from,
             client,
             &id,
@@ -213,8 +213,7 @@ impl Messaging {
             checked: false,
             followed: false,
             follows: None,
-            pick_up: ask
-                && (desktop_reply || !self.takes_replies(&caller.client, &caller.session_id)),
+            pick_up: ask && (grok_build || !self.takes_replies(&caller.client, &caller.session_id)),
         };
         Ok(Prepared::Deliver(Box::new(Pending {
             work: Work::Start {

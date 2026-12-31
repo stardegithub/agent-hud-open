@@ -161,7 +161,7 @@ pub(crate) fn send_outcome(
     match receipt {
         Ok(receipt) if receipt.state == DeliveryState::Steered => ("steered", None),
         Ok(receipt)
-            if matches!(receipt.provider, Provider::Cursor | Provider::WorkBuddy)
+            if receipt.provider == Provider::Cursor
                 && receipt.state == DeliveryState::Started
                 && receipt.turn_id.is_some() =>
         {

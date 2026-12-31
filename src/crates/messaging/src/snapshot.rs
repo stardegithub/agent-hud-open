@@ -54,7 +54,6 @@ pub(crate) fn session_target(session: &Value) -> Option<SessionTarget> {
     let id = session["id"].as_str()?;
     let thread_id = match provider {
         Provider::Codex => Some(id),
-        Provider::WorkBuddy => delivery::workbuddy::idle_thread(session),
         Provider::Cursor if session["evidence"] == "grok-build" => {
             Some(id.strip_prefix("cursor:")?)
         }

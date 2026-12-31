@@ -388,7 +388,7 @@ mod tests {
         assert_eq!(with(Provider::over_acp), [Kimi]);
         let mut agents = vec![Claude, Codex, Antigravity, DeepSeek];
         if crate::os::OS == agent_hud_agents::Os::Windows {
-            agents.extend([Cursor, WorkBuddy]);
+            agents.push(Cursor);
         }
         agents.push(Kimi);
         let mut started = agents.clone();
@@ -435,8 +435,7 @@ mod tests {
                 let is = (row.takes, row.steer, row.model_per_message, row.starts);
                 let (takes, steer, model, mut starts) = was(provider);
                 if (provider, client) == (Kimi, Cli)
-                    || (matches!(provider, Cursor | WorkBuddy)
-                        && crate::os::OS == agent_hud_agents::Os::Windows)
+                    || (provider == Cursor && crate::os::OS == agent_hud_agents::Os::Windows)
                 {
                     starts = Starts::Agents;
                 }

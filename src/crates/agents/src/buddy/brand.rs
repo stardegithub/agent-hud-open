@@ -11,7 +11,6 @@ use crate::brand::{Brand, Can::*, Engine, Fit, Fitting, Kind, Means, Sessions, S
 /// WorkBuddy's hooks, which it runs through Git Bash on Windows as well, so
 /// they are there on every system (Open #241).
 static WORKBUDDY_HOOKS: Way = Way::new(Means::Hooks, &[TurnEnd, Answer, Status]);
-static WORKBUDDY_TASKS: Way = Way::new(Means::Queue, &[Start]).on(&[crate::Os::Windows]);
 /// Agent HUD's hooks and its HUD tools in WorkBuddy, on every system.
 const WORKBUDDY_FITTINGS: &[Fit] = &[
     Fit::everywhere(Fitting::Hooks),
@@ -35,7 +34,7 @@ pub static WORKBUDDY: Brand = Brand {
         id: "workbuddy",
         name: "WorkBuddy",
         found: &super::WORKBUDDY_DISCOVERY,
-        ways: &[&WORKBUDDY_HOOKS, &WORKBUDDY_TASKS, &FILES],
+        ways: &[&WORKBUDDY_HOOKS, &FILES],
         fittings: WORKBUDDY_FITTINGS,
     }],
     sessions: Sessions::Apart,

@@ -200,7 +200,6 @@ impl SessionStarts {
     pub(super) fn can_start(&self, provider: Provider) -> bool {
         match provider {
             Provider::Cursor => crate::grok_build::available(&self.config.home),
-            Provider::WorkBuddy => crate::delivery::workbuddy::available(&self.config.home),
             Provider::Gemini => crate::delivery::gemini::available(None),
             Provider::DeepSeek => self.starts_deepseek(),
             Provider::Antigravity if !self.antigravity_service() => self.agy().is_ok(),

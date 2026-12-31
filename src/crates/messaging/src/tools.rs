@@ -51,23 +51,6 @@ impl Messaging {
                 }
             }
         }
-        if cfg!(windows) {
-            for tool in tools["tools"].as_array_mut().into_iter().flatten() {
-                if tool["name"] == "start_session" {
-                    if let Some(clients) =
-                        tool["inputSchema"]["properties"]["client"]["enum"].as_array_mut()
-                    {
-                        let at = clients
-                            .iter()
-                            .position(|client| client == "kimi")
-                            .unwrap_or(clients.len());
-                        clients.insert(at, json!("workbuddy"));
-                    }
-                    let description = tool["description"].as_str().unwrap_or_default();
-                    tool["description"] = json!(format!("{description} WorkBuddy Desktop (workbuddy) creates a local task. Idle tasks accept follow-ups. Use get_replies for requested answers."));
-                }
-            }
-        }
         match preferences.replies {
             Replies::Never => no_replies(&mut tools),
             Replies::WhenNeeded => reply_choice(&mut tools),
