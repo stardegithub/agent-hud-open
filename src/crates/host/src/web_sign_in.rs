@@ -113,6 +113,7 @@ fn popups(
         };
         let built =
             tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(blank))
+                .browser_accelerator_keys(false)
                 .title(url.host_str().unwrap_or_default())
                 // The size of the sign-in window, unless the page asks for one.
                 .inner_size(480.0, 760.0)
@@ -179,6 +180,7 @@ pub(crate) async fn web_sign_in(
     let presented = identity.clone();
     let built = tauri::async_runtime::spawn_blocking(move || {
         tauri::WebviewWindowBuilder::new(&handle, &label, tauri::WebviewUrl::External(url))
+            .browser_accelerator_keys(false)
             .title(format!("{name} — {}", handle.package_info().name))
             .inner_size(480.0, 760.0)
             .min_inner_size(380.0, 520.0)

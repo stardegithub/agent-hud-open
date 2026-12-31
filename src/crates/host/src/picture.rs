@@ -92,6 +92,7 @@ pub fn capture(app: &tauri::AppHandle, params: Value) -> Result<Value, String> {
                     format!("index.html?surface=picture&pictureId={request_id}").into(),
                 ),
             )
+            .browser_accelerator_keys(false)
             .title("HUD picture")
             .inner_size(800., 1400.)
             .visible(false)

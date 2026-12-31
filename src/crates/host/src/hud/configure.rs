@@ -129,6 +129,7 @@ pub(super) fn configure(
                 .into(),
             );
             let window = host::panel_builder(app, &owner.label, url)
+                .browser_accelerator_keys(false)
                 .title("Agent HUD")
                 .decorations(false)
                 .resizable(false)

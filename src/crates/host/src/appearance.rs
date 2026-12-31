@@ -82,6 +82,7 @@ pub(crate) fn build(
     builder: WebviewWindowBuilder<'_, tauri::Wry, tauri::AppHandle>,
 ) -> Result<WebviewWindow, String> {
     let window = builder
+        .browser_accelerator_keys(false)
         .initialization_script(script(app))
         .visible(false)
         .build()
