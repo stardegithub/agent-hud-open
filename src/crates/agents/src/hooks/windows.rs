@@ -8,6 +8,15 @@ use serde_json::{json, Value};
 /// Render one handler using the client's Windows launch contract. Both public
 /// callbacks and product-specific callbacks use this representation.
 pub fn windows_hook_handler(source: &str, flag: &str, executable: &str) -> Result<Value, String> {
+    windows_hook_handler_with_data_dir(source, flag, executable, None)
+}
+
+fn windows_hook_handler_with_data_dir(
+    source: &str,
+    flag: &str,
+    executable: &str,
+    data_dir: Option<&str>,
+) -> Result<Value, String> {
     let (source, hooks) = hooks_of(source)?;
     if executable.is_empty() || executable.contains(['\r', '\n', '\0']) {
         return Err("The Windows hook executable path is invalid".into());
@@ -37,13 +46,7 @@ pub fn windows_hook_handler(source: &str, flag: &str, executable: &str) -> Resul
             // PowerShell otherwise turns non-ASCII stdin into question marks.
             // Keep the flag and source last so the existing ownership checks
             // can find, update and remove just our commands.
-            let mut path = String::new();
-            for ch in executable.chars() {
-                if matches!(ch, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
-                    path.push(ch);
-                }
-                path.push(ch);
-            }
+            let path = powershell_literal(executable);
             let command = format!(
                 "& {{ $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $input | & '{path}' @args }} {flag} {source}"
             );
@@ -52,7 +55,7 @@ pub fn windows_hook_handler(source: &str, flag: &str, executable: &str) -> Resul
         Some(Launch::PowerShell) => Ok(json!({
             "type": "command",
             "command": format!("'{}' {flag} {source}", executable.replace('\'', "'\\''")),
-            "commandWindows": powershell(executable, flag, source)
+            "commandWindows": powershell(executable, flag, source, data_dir)?
         })),
         _ => Err(format!("{source} has no verified Windows hook launch contract; its configuration was not changed")),
     }
@@ -63,6 +66,16 @@ pub fn patch_configuration_for_windows(
     flag: &str,
     current: &Value,
     executable: Option<&str>,
+) -> Result<Value, String> {
+    patch_configuration_for_windows_with_data_dir(source, flag, current, executable, None)
+}
+
+pub fn patch_configuration_for_windows_with_data_dir(
+    source: &str,
+    flag: &str,
+    current: &Value,
+    executable: Option<&str>,
+    data_dir: Option<&str>,
 ) -> Result<Value, String> {
     let description = configuration(source, flag)?;
     let source = description.source.as_str();
@@ -111,7 +124,7 @@ pub fn patch_configuration_for_windows(
     let Some(executable) = executable else {
         return Ok(updated);
     };
-    let windows_handler = windows_hook_handler(source, flag, executable)?;
+    let windows_handler = windows_hook_handler_with_data_dir(source, flag, executable, data_dir)?;
     for event in &description.events {
         if let Some(groups) = event_groups(&mut updated, nested, event) {
             if exec {
@@ -178,62 +191,80 @@ fn normalize(handler: &mut Value, source: &str, flag: &str, key: &str) {
     }
     fields.insert(key.into(), json!(format!("'{path}' {flag} {source}")));
 }
-const ENCODED_COMMAND: &str = "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ";
-const SCRIPT_START: &str = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); & '";
+/// PowerShell treats curly single quotes as delimiters too.
+fn powershell_literal(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        if matches!(ch, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            escaped.push(ch);
+        }
+        escaped.push(ch);
+    }
+    escaped
+}
 
-fn powershell(executable: &str, flag: &str, source: &str) -> String {
+mod review;
+
+const RUN: &str = "powershell.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand ";
+const OUTPUT: &str = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); ";
+
+/// Windows Codex reports the effective command to hooks/list. Only unwrap
+/// the form we emit, for display. Never run it or change a hook's trust.
+pub(super) fn powershell_script(command: &str) -> Option<String> {
     use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(command.strip_prefix(RUN)?)
+        .ok()?;
+    let (words, tail) = bytes.as_chunks::<2>();
+    if !tail.is_empty() {
+        return None;
+    }
+    let script = String::from_utf16(
+        &words
+            .iter()
+            .copied()
+            .map(u16::from_le_bytes)
+            .collect::<Vec<_>>(),
+    )
+    .ok()?;
+    review::matches(command, &script).then_some(script)
+}
+
+fn powershell(
+    executable: &str,
+    flag: &str,
+    source: &str,
+    data_dir: Option<&str>,
+) -> Result<String, String> {
+    use base64::Engine;
+    let env_prefix = match data_dir {
+        Some(dir) if dir.is_empty() || dir.contains(['\r', '\n', '\0']) => {
+            return Err("The Windows hook AGENTHUD_DATA_DIR path is invalid".into());
+        }
+        Some(dir) => format!(
+            "$env:{}='{}'; ",
+            crate::DATA_DIR_VARIABLE,
+            powershell_literal(dir)
+        ),
+        None => String::new(),
+    };
     let script = format!(
-        "{SCRIPT_START}{}' {flag} {source}",
-        executable.replace('\'', "''")
+        "{OUTPUT}{env_prefix}& '{}' {flag} {source}",
+        powershell_literal(executable)
     );
     let bytes = script
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
         .collect::<Vec<_>>();
-    format!(
-        "{ENCODED_COMMAND}{}",
+    Ok(format!(
+        "{RUN}{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
-    )
-}
-
-/// Codex reports the active Windows command in hooks/list. Match only a
-/// script our handler would generate, without executing any of its text.
-pub(crate) fn is_powershell_hook(source: &str, command: &str) -> bool {
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    let Some(bytes) = command
-        .strip_prefix(ENCODED_COMMAND)
-        .and_then(|encoded| STANDARD.decode(encoded).ok())
-    else {
-        return false;
-    };
-    let (pairs, rest) = bytes.as_chunks::<2>();
-    if !rest.is_empty() {
-        return false;
-    }
-    let words: Vec<_> = pairs.iter().copied().map(u16::from_le_bytes).collect();
-    let Ok(script) = String::from_utf16(&words) else {
-        return false;
-    };
-    let Some((path, args)) = script
-        .strip_prefix(SCRIPT_START)
-        .and_then(|s| s.rsplit_once("' "))
-    else {
-        return false;
-    };
-    let Some((flag, client)) = args.split_once(' ') else {
-        return false;
-    };
-    client == source
-        && flag.ends_with("-hook")
-        && windows_hook_handler(source, flag, &path.replace("''", "'"))
-            .is_ok_and(|handler| handler["commandWindows"] == command)
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use base64::Engine;
 
     #[test]
     fn cursor_flat_hooks_round_trip_without_touching_other_handlers() {
@@ -278,6 +309,10 @@ mod tests {
         );
     }
 
+    fn decoded_script(handler: &Value) -> String {
+        powershell_script(handler["commandWindows"].as_str().unwrap()).unwrap()
+    }
+
     #[test]
     fn remote_callbacks_use_the_same_windows_launch_contract() {
         let executable = r"C:\Users\O'Brien\Agent HUD.exe";
@@ -285,25 +320,55 @@ mod tests {
         assert_eq!(claude["command"], executable);
         assert_eq!(claude["args"], json!(["--remote-hook", "claude"]));
         let codex = windows_hook_handler("codex", "--remote-hook", executable).unwrap();
-        let encoded = codex["commandWindows"]
-            .as_str()
-            .unwrap()
-            .split_whitespace()
-            .last()
-            .unwrap();
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(encoded)
-            .unwrap();
-        let words = bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|bytes| u16::from_le_bytes(*bytes))
-            .collect::<Vec<_>>();
-        let script = String::from_utf16(&words).unwrap();
-        assert!(script.ends_with("& 'C:\\Users\\O''Brien\\Agent HUD.exe' --remote-hook codex"));
+        assert_eq!(
+            decoded_script(&codex),
+            r"[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); & 'C:\Users\O''Brien\Agent HUD.exe' --remote-hook codex"
+        );
         assert!(windows_hook_handler("codex", "--remote-hook; exit", executable).is_err());
         assert!(windows_hook_handler("claude", "--remote-hook", "bad\npath").is_err());
+    }
+
+    #[test]
+    fn powershell_hook_follows_the_custom_data_dir_without_touching_other_handlers() {
+        let executable = r"D:\AgentHUD\Agent HUD.exe";
+        let data_dir = r"D:\O'Brien\下一个’s $folder\main";
+        let original = json!({"hooks":{"SessionStart":[{"hooks":[{
+            "type":"command", "command":"other.exe", "commandWindows":"other-win.exe"
+        }]}]}});
+        let patch = |current: &Value, path, dir| {
+            patch_configuration_for_windows_with_data_dir(
+                "codex",
+                "--session-origin-hook",
+                current,
+                path,
+                dir,
+            )
+        };
+        let plain = patch(&original, Some(executable), None).unwrap();
+        let custom = patch(&plain, Some(executable), Some(data_dir)).unwrap();
+        for event in ["SessionStart", "UserPromptSubmit"] {
+            let groups = custom["hooks"][event].as_array().unwrap();
+            let handler = &groups.last().unwrap()["hooks"][0];
+            assert_eq!(
+                decoded_script(handler),
+                r"[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); $env:AGENTHUD_DATA_DIR='D:\O''Brien\下一个’’s $folder\main'; & 'D:\AgentHUD\Agent HUD.exe' --session-origin-hook codex"
+            );
+        }
+        assert_eq!(
+            custom,
+            patch(&custom, Some(executable), Some(data_dir)).unwrap()
+        );
+        let moved = patch(&custom, Some(executable), Some(r"E:\new")).unwrap();
+        assert_ne!(moved, custom);
+        assert_eq!(
+            moved,
+            patch(&original, Some(executable), Some(r"E:\new")).unwrap()
+        );
+        assert_eq!(plain, patch(&moved, Some(executable), None).unwrap());
+        assert_eq!(original, patch(&custom, None, Some(data_dir)).unwrap());
+        for dir in ["", "bad\ndir", "bad\rdir", "bad\0dir"] {
+            assert!(patch(&original, Some(executable), Some(dir)).is_err());
+        }
     }
 
     /// WorkBuddy runs hooks through Git Bash on Windows, so its handler is the
