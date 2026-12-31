@@ -1,5 +1,4 @@
-//! Only typed client-owned destinations become fixed native URL schemes. No
-//! command, arbitrary URL or callback-declared host is accepted as navigation.
+//! Native destinations have fixed routes. A session never supplies a command or URL.
 use crate::hooks::origins::is_uuid;
 use agent_hud_agents::{discovery::AppNavigation, Discovery, Os, ALL};
 use serde_json::{json, Value};
@@ -11,6 +10,17 @@ mod antigravity_host;
 #[path = "navigation/antigravity_unix.rs"]
 mod antigravity_host;
 mod claude_job;
+#[cfg(windows)]
+#[path = "navigation/resume_windows.rs"]
+pub(crate) mod resume;
+#[cfg(unix)]
+pub(crate) mod resume {
+    pub(crate) fn register(_: &mut agent_hud_core::ProviderDiscovery) {}
+
+    pub(crate) fn open(_: &std::path::Path, _: &serde_json::Value) -> Option<Result<bool, String>> {
+        None
+    }
+}
 pub(super) fn open_antigravity(
     home: &std::path::Path,
     id: &str,
@@ -206,9 +216,11 @@ fn session_url_on(target: &Value, os: Os, registered: impl Fn(&str) -> bool) -> 
                 &registered,
             )
         }
-        // A cloud agent opens in Cursor's Agents window by its `bc-` id. Cursor
-        // has no link for a local session (its composers open only through
-        // internal commands), so that one opens its folder in Cursor.
+        // Cursor's Agents Window accepts desktop composer UUIDs on Windows.
+        "cursor-desktop" if os == Os::Windows && is_uuid(id) => {
+            Some(format!("cursor://anysphere.cursor-deeplink/agent?id={id}"))
+        }
+        // Cloud agent or folder fallback.
         "cursor-agent" | "cursorAgent" => {
             if id.len() <= 128
                 && id.starts_with("bc-")

@@ -81,7 +81,7 @@ impl AcpDriver {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return None,
         }
-        self.root_folder(CLI_FOLDER, id)
+        Self::root_folder(&home, CLI_FOLDER, id)
     }
 
     pub(super) fn resume_terminal(&self, session: &str, text: &str) -> Result<(), AcpError> {

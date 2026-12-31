@@ -15,6 +15,12 @@ pub(super) struct Presentation<'a> {
     now: i64,
 }
 impl AgentHudCore {
+    pub(crate) fn present_extra(&self, row: Value) -> Value {
+        let mut row = self.protect_claude_project_extra(row);
+        apply_session_route(&self.discovery, &mut row);
+        row
+    }
+
     pub(super) fn presentation(&self, now: i64) -> Presentation<'_> {
         Presentation {
             hooks: &self.hook_events,
@@ -27,6 +33,20 @@ impl AgentHudCore {
         }
     }
 }
+fn apply_session_route(discovery: &[ProviderDiscovery], row: &mut Value) {
+    if !row["navigationTarget"].is_null() || row["desktopProject"].is_object() {
+        return;
+    }
+    let target = discovery
+        .iter()
+        .find(|provider| row["source"] == provider.id)
+        .and_then(|provider| provider.session_route)
+        .and_then(|route| route(row));
+    if let Some(target) = target {
+        row["navigationTarget"] = target;
+    }
+}
+
 impl Presentation<'_> {
     fn pending(&self, source: &str, id: &str) -> Option<&Vec<Value>> {
         self.pending
@@ -52,6 +72,7 @@ impl Presentation<'_> {
     ) {
         self.overlay_evidence(session, own_line, client, prompts);
         self.clients.settle(session);
+        apply_session_route(self.discovery, session);
     }
     /// Who has the session: whom its client says (`ClientSessions::kept_by`),
     /// else what its log and hooks tell (`surfaces::of_session`).

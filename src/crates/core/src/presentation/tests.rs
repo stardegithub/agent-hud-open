@@ -85,6 +85,35 @@ fn target(core: &mut AgentHudCore, id: &str) -> Value {
 }
 
 #[test]
+fn host_routes_reach_hook_only_sessions_and_preserve_explicit_targets() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut core = core(temp.path());
+    let id = format!("cursor:{}", session_id());
+    core.set_provider_discovery(vec![crate::ProviderDiscovery {
+        id: "cursor".into(),
+        session_route: Some(|row| Some(json!({"kind":"test-route","id":row["id"]}))),
+        ..Default::default()
+    }]);
+    core.ingest_hook_events(vec![HookEvent {
+        source: "cursor".into(),
+        session_id: id.clone(),
+        kind: "session-observation".into(),
+        at_ms: Utc::now().timestamp_millis(),
+        data: json!({"state":"idle","turnId":"turn","outcome":"completed"}),
+    }]);
+    let expected = json!({"kind":"test-route","id":id});
+    assert_eq!(target(&mut core, &id), expected);
+    let page = core.request("sessions", json!({})).unwrap();
+    assert_eq!(page["items"][0]["navigationTarget"], expected);
+    let detail = core.request("session_detail", json!({"id":id})).unwrap();
+    assert_eq!(detail["session"]["navigationTarget"], expected);
+    let explicit = json!({"kind":"existing"});
+    let mut row = json!({"source":"cursor","id":id,"navigationTarget":explicit});
+    super::apply_session_route(&core.discovery, &mut row);
+    assert_eq!(row["navigationTarget"], explicit);
+}
+
+#[test]
 fn a_newer_desktop_log_keeps_the_desktop_target_a_stale_cli_origin_would_clear() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();

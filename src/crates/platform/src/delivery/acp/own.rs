@@ -113,7 +113,7 @@ impl AcpDriver {
         if provider != Provider::Antigravity || !crate::delivery::valid_uuid(session) {
             return None;
         }
-        self.root_folder(OWN_FOLDER, session)
+        Self::root_folder(&self.gemini_home(), OWN_FOLDER, session)
     }
 
     pub(super) fn gemini_home(&self) -> PathBuf {
@@ -125,11 +125,10 @@ impl AcpDriver {
             .unwrap_or_else(|| self.config.home.join(".gemini"))
     }
 
-    pub(super) fn root_folder(&self, store: &str, session: &str) -> Option<PathBuf> {
+    pub(crate) fn root_folder(home: &Path, store: &str, session: &str) -> Option<PathBuf> {
         use agent_hud_agents::antigravity::{acp::CLI_FOLDER, proto};
         use rusqlite::{Connection, OpenFlags};
-        let path = self
-            .gemini_home()
+        let path = home
             .join(store)
             .join("conversations")
             .join(format!("{session}.db"));

@@ -51,6 +51,7 @@ fn look_for(
         ..Default::default()
     };
     found.navigation_target = crate::navigation::app_target(discovery);
+    crate::navigation::resume::register(found);
     if let Some(page) = agent_hud_agents::account_provider(id).and_then(|p| p.usage_page) {
         let data = crate::os::environment_value(env, agent_hud_agents::DATA_DIR_VARIABLE)
             .filter(|path| !path.is_empty())

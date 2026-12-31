@@ -80,7 +80,7 @@ impl AgentHudCore {
                 })
                 .ok_or("Session was not found; refresh first")?;
             check_workspace(&session, &params)?;
-            let mut session = self.protect_claude_project_extra(session);
+            let mut session = self.present_extra(session);
             self.agent_projects.mark(&mut session);
             let mut result = json!({"session":session,"usage":Usage::default().json(),"turns":[],"calls":[],"parent":null,"children":[]});
             super::grok_build::add_messages(&mut result, &params, self.grok_build_dir.as_deref());

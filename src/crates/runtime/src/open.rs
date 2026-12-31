@@ -34,7 +34,7 @@ pub fn open_cached_session(snapshot: &Value, id: &str, demo: bool) -> CachedOpen
         return CachedOpen::Reveal;
     }
     let opened =
-        crate::NativePlatform::new().and_then(|platform| platform.navigate_session(target));
+        crate::NativePlatform::new().and_then(|platform| platform.open_native_session(session));
     match opened {
         Ok(true) => CachedOpen::Done(Ok(json!({"opened":true,"action":"native_session"}))),
         Ok(false) => CachedOpen::Reveal,
@@ -52,10 +52,7 @@ impl Runtime {
             // A demo session has nowhere to go; the HUD hands over as it would.
             return Ok(json!({"opened":true,"action":"demo"}));
         }
-        if self
-            .platform
-            .navigate_session(&detail["session"]["navigationTarget"])?
-        {
+        if self.platform.open_native_session(&detail["session"])? {
             return Ok(json!({"opened":true,"action":"native_session"}));
         }
         self.reveal(id, &detail["session"])

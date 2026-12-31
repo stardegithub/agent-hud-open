@@ -165,7 +165,7 @@ impl AgentHudCore {
                 )
                 .into_iter()
                 .filter(|row| super::grok_build::visible(row, &params))
-                .map(|row| self.protect_claude_project_extra(row))
+                .map(|row| self.present_extra(row))
                 .filter(|row| self.agent_on(row["source"].as_str().unwrap_or("")))
                 .collect::<Vec<_>>()
         } else {

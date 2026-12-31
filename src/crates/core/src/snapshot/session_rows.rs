@@ -79,7 +79,7 @@ impl crate::AgentHudCore {
                 extras
                     .into_iter()
                     .filter(|value| self.agent_on(value["source"].as_str().unwrap_or("")))
-                    .map(|row| self.protect_claude_project_extra(row)),
+                    .map(|row| self.present_extra(row)),
             );
         }
         if self.client_on(agent_hud_agents::split::CLAUDE_DESKTOP) {

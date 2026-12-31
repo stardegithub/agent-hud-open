@@ -193,6 +193,12 @@ impl NativePlatform {
     pub fn claude_projects_supported(&self) -> bool {
         os::OPENS_CLAUDE_PROJECTS
     }
+    /// Only a resolved session can start its CLI. A bare target can only open a native link.
+    pub fn open_native_session(&self, session: &serde_json::Value) -> Result<bool, String> {
+        navigation::resume::open(&self.home, session)
+            .unwrap_or_else(|| self.navigate_session(&session["navigationTarget"]))
+    }
+
     /// The core resolves a known session and validates source membership before this call.
     pub fn navigate_session(&self, target: &serde_json::Value) -> Result<bool, String> {
         if target["kind"] == "gemini-conversation" {

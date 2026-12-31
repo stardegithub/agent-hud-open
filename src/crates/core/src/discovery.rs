@@ -15,6 +15,9 @@ pub struct ProviderDiscovery {
     /// An app-level fallback the host can open, independent of CLI or storage evidence.
     #[serde(skip)]
     pub navigation_target: Option<serde_json::Value>,
+    /// Pure host-specific route for a presented session without a native target.
+    #[serde(skip)]
+    pub session_route: Option<fn(&serde_json::Value) -> Option<serde_json::Value>>,
 }
 
 impl ProviderDiscovery {

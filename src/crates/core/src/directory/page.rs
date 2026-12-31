@@ -271,7 +271,7 @@ impl AgentHudCore {
                 self.hook_events
                     .extra_sessions(now, 30, &known)
                     .into_iter()
-                    .map(|row| self.protect_claude_project_extra(row))
+                    .map(|row| self.present_extra(row))
                     .filter(|row| self.agent_on(row["source"].as_str().unwrap_or(""))),
             );
         }
