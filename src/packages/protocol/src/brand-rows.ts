@@ -71,6 +71,8 @@ export interface BrandEngine {
   command: string | null;
 }
 export interface BrandSwitch {
+  /** Offered only where the desktop must be launched with a private address. */
+  launchLabel?: string;
   id: string;
   name: string;
   /** What the vendor asks, in a line. */
@@ -128,15 +130,7 @@ export interface LaunchCheckRow {
   name: string;
   fitting: BrandFitting;
   /** 未安装的可选组件不属于安装失败。 */
-  state:
-    | "there"
-    | "added"
-    | "missing"
-    | "older"
-    | "off"
-    | "removed"
-    | "failed"
-    | "cut";
+  state: "there" | "added" | "missing" | "older" | "off" | "failed" | "cut";
   note: string | null;
   /** The one thing that sets it right; null where nothing does. */
   fix: LaunchFix | null;

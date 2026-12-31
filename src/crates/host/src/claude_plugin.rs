@@ -304,7 +304,7 @@ pub async fn native_claude_plugin(
         // The check's notice follows what the button changed, without
         // Check again.
         if action != "status" {
-            super::launch_check::run(&app, false);
+            super::launch_check::run(&app);
         }
         answer
     })

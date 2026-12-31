@@ -39,6 +39,8 @@ npx @agenthud/install                            # Mac, Windows or Linux, with N
 
 Or download the [release](https://agenthud.app/mac). If Agent HUD is useful to you, a star helps other people find it.
 
+[Installation and first session](https://agenthud.app/docs/en/getting-started/install/)
+
 ## One workbench, in any browser.
 
 **Every session, in one place.** The [release](https://agenthud.app/mac) serves the page above from your own computer. Open it on this computer, or on a phone, tablet or another computer on the same network.
@@ -81,6 +83,13 @@ Or download the [release](https://agenthud.app/mac). If Agent HUD is useful to y
 
 **Continue a conversation.** When Agent HUD manages a compatible Claude Code or Codex session, you can choose the model and reasoning effort for the next turn. **Hand back** tries to reopen the original client. If Claude Desktop is waiting for your first message, queued agent messages follow that first turn.
 
+**Share the Codex Desktop app-server (experimental).** Sharing is on by default on macOS and Windows. If you turned it off under Settings → Agents → Codex, it stays off. You can steer and stop a turn while it runs on the shared server, even if you selected Desktop as the message source or originally created the thread in the CLI.
+
+- **Windows** — Fully quit Codex Desktop from the system tray. Choose **Open Codex in shared mode** in Agent HUD each time you launch Desktop for sharing. Only that launch receives the connection address. An ordinary launch keeps the default connection. Some desktop tools may be unavailable in shared mode.
+- **macOS** — Fully quit and reopen Codex Desktop. Agent HUD sets `CODEX_APP_SERVER_WS_URL` in the login environment for future launches and removes its override when you disable sharing or quit Agent HUD.
+
+Turning off sharing or quitting Agent HUD leaves the daemon and any connected Codex window running. Fully quit Desktop and reopen it normally to return to its usual connection. [OpenAI documents app-server](https://developers.openai.com/codex/app-server/), but the desktop launch override is undocumented and can change.
+
 **Messages waiting for you.** Queue a message for the original session, view the conversation, or send it to a new session without its history. **Cancel sending** stops further delivery attempts by Agent HUD. A message already accepted by the client may still run.
 
 **Your agents use Agent HUD too.** Through its built-in MCP server, Claude Code can ask a Codex session to review a change and get the answer back, or start a new session and hand the task over.
@@ -108,12 +117,14 @@ Install and sign in to the agents you want to follow; Agent HUD finds them by it
 | **Antigravity** | ✓ | ✓ | Opt-in | Opt-in | Opt-in | App | Opt-in |
 | **DeepSeek&nbsp;Harness** | Balance | ✓ | ✓ | ✓ | ✓ | Window | ✓ |
 
-**Known issue: Antigravity.** The Opt-in features above are off by default. Agent HUD can work with Antigravity in two ways. You turn one on by hand in Settings → Agents → Antigravity → Route, after reading what it risks, and the choice is yours.
+**Antigravity**
 
-- **`agy`, Antigravity's command line (recommended).** [Google's terms](https://antigravity.google/terms) allow it. You can start a session, list models, refresh your quota and send follow-ups to CLI sessions managed by Agent HUD. Interacting with Antigravity Desktop or IDE requires Language Server, even when the conversation is idle. `agy` has a known bug: since 1.5.17, a newly started `agy` can take over a conversation another `agy` is running ([antigravity-cli#1884](https://github.com/google-antigravity/antigravity-cli/issues/1884)), which can disturb your work and use quota, sometimes a lot. We reproduced it on 1.5.18 and 1.5.21 and found no way to prevent it from outside, so we advise using this route only when no other Antigravity CLI session is at work.
-- **Antigravity's local language server.** It brings every Opt-in feature above, in the desktop app too. Google's support has said third-party apps [should never call this internal interface](https://github.com/google-antigravity/antigravity-cli/issues/2053#issuecomment-7276575602), and Google's terms allow only supported interfaces and say it may suspend your Antigravity access for breaking them, with a way to appeal. We recommend `agy` instead.
+Agent HUD uses `agy` for its own CLI sessions. In **Settings → Agents → Antigravity**, review the separate permissions for other agents and for the local language server.
 
-With either route or none, One click back opens Antigravity or the session's folder, not the exact conversation, and Agent HUD never reads Antigravity's saved sign-in. With no route on, sessions, tokens, live status and the quota from the CLI's status line still work; on Windows, where the status line cannot be installed, the quota needs one of the routes. More: [our question to Google](https://github.com/google-antigravity/antigravity-cli/issues/2053) and [#214](https://github.com/jazzenchen/agent-hud-open/issues/214).
+- **`agy`, Antigravity's command line (recommended).** [Google's terms](https://antigravity.google/terms) allow it. You can start a session, list models, refresh your quota and send follow-ups to CLI sessions managed by Agent HUD. Interacting with Antigravity Desktop or IDE requires Language Server, even when the conversation is idle. Older versions of `agy` can [interrupt a running session](https://github.com/google-antigravity/antigravity-cli/issues/1884) and use extra quota. Agent HUD keeps its sessions in a separate folder. [Compare the checks on 1.5.22 and 1.6.5](src/tooling/antigravity-takeover/README.md#comparing-1522-and-165).
+- **Antigravity's local language server.** With this switch on and Antigravity Desktop running, automatic selection starts new chats in Desktop. Choose CLI in the new-session picker to use `agy` instead. Google's support has said third-party apps [should never call this internal interface](https://github.com/google-antigravity/antigravity-cli/issues/2053#issuecomment-7276575602), and Google's terms allow only supported interfaces and say it may suspend your Antigravity access for breaking them, with a way to appeal. We recommend `agy` instead.
+
+With either route or none, One click back opens Antigravity or the session's folder, not the exact conversation, and Agent HUD never reads Antigravity's saved sign-in. With no route on, sessions, tokens, live status and the quota from the CLI's status line still work. More: [our question to Google](https://github.com/google-antigravity/antigravity-cli/issues/2053) and [#214](https://github.com/jazzenchen/agent-hud-open/issues/214).
 
 <details>
 <summary><strong>The other 25 agents, and what works with each</strong></summary>

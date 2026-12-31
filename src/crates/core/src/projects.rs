@@ -9,6 +9,9 @@ use std::{
     sync::{Mutex, OnceLock, PoisonError},
 };
 
+mod desktop;
+pub(crate) use desktop::AgentProjects;
+
 pub use agent_hud_agents::claude::started::started_in;
 
 /// MCP visibility of a Grok Build row. A missing caller folder grants no implicit scope.

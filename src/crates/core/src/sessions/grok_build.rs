@@ -12,6 +12,28 @@ use std::{
 
 const PAGE_BYTES: u64 = 2 * 1024 * 1024;
 
+pub(super) fn visible(row: &Value, params: &Value) -> bool {
+    params
+        .get("grokProject")
+        .is_none_or(|scope| crate::projects::grok_visible(row, scope))
+}
+
+impl crate::AgentHudCore {
+    /// Check the workspace before pagination. Imported Cursor history without
+    /// desktop evidence remains subject to the ordinary project filters.
+    pub(super) fn grok_log_visible(
+        &self,
+        presentation: &crate::presentation::Presentation<'_>,
+        log: &crate::LogHead,
+        params: &Value,
+    ) -> bool {
+        params.get("grokProject").is_none()
+            || log.source != "cursor"
+            || !self.hook_events.has_evidence("cursor", &log.id)
+            || visible(&presentation.session(log, None), params)
+    }
+}
+
 /// Grok Build uses a sanitized workspace name, with a digest for long or non-ASCII names.
 fn project_name(workspace: &str) -> String {
     use sha2::{Digest, Sha256};

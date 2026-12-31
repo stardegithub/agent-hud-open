@@ -159,7 +159,7 @@ impl Messaging {
         let id = redirected.map(|m| m.id.clone()).unwrap_or_else(message_id);
         let (form, ask) = redirected
             .map(|m| (m.form, m.asked))
-            .unwrap_or_else(|| self.shape(arguments, false));
+            .unwrap_or_else(|| self.shape(arguments, caller.client == "lan"));
         let from = party(host.snapshot, &caller.client, &caller.session_id);
         // The local Agent Host returns ordinary assistant text through get_replies.
         let grok_build = provider == Provider::Cursor;
@@ -213,7 +213,8 @@ impl Messaging {
             checked: false,
             followed: false,
             follows: None,
-            pick_up: ask && (grok_build || !self.takes_replies(&caller.client, &caller.session_id)),
+            pick_up: caller.client == "lan"
+                || (ask && (grok_build || !self.takes_replies(&caller.client, &caller.session_id))),
         };
         Ok(Prepared::Deliver(Box::new(Pending {
             work: Work::Start {

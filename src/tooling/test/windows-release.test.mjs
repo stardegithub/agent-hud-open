@@ -8,7 +8,7 @@ import {
   checkRelease,
   releaseEnv,
   windowsInstallExe,
-} from "../../../tooling/windows-release.mjs";
+} from "../windows-release.mjs";
 
 test("a local release requires a fixed hook owner, distinct from NSIS", (t) => {
   const root = mkdtempSync(join(tmpdir(), "hook owner "));

@@ -80,14 +80,14 @@ export function AgentsPage({
     const problem = brandProblem(launch.check, row.id);
     return problem ? [problem] : [];
   });
+  const reviews = items.filter((item) => item.hookReview);
   const failing = problems.map((problem) => problem.name);
   const only = problems.length === 1 ? problems[0].note : null;
-  // Things the person turned off or took out are their choice, not a
-  // problem: the line stays green but does not call everything in place.
+  // Keep explicit disables visible without flagging them as failures.
   const chosenOff = [
     ...new Set(
       (launch.check?.rows ?? [])
-        .filter((row) => row.state === "off" || row.state === "removed")
+        .filter((row) => row.state === "off")
         .filter((row) => rows.some((one) => one.id === row.brand))
         .map((row) => row.name),
     ),
@@ -98,7 +98,11 @@ export function AgentsPage({
       <div className="brand-check" role="status">
         <span
           className={`brand-dot is-${
-            !launch.check ? "gray" : failing.length ? "orange" : "green"
+            !launch.check
+              ? "gray"
+              : failing.length || reviews.length
+                ? "orange"
+                : "green"
           }`}
         />
         <span>
@@ -113,27 +117,32 @@ export function AgentsPage({
                       agents: failing.join(", "),
                     },
                   )
-                : launch.check.rows.some((row) => row.state === "missing")
-                  ? t(
-                      "Choose an agent to install components manually. Checking never changes client settings.",
-                    )
-                  : chosenOff.length
+                : reviews.length
+                  ? t("Review Agent HUD hooks in {{agents}}.", {
+                      agents: reviews.map((item) => item.name).join(", "),
+                    })
+                  : launch.check.rows.some((row) => row.state === "missing")
                     ? t(
-                        "Launch check: nothing to fix. Some of it is turned off in {{agents}}.",
-                        { agents: chosenOff.join(", ") },
+                        "Choose an agent to install components manually. Checking never changes client settings.",
                       )
-                    : t(
-                        "Launch check: everything Agent HUD adds to your agents is in place.",
-                      )}
+                    : chosenOff.length
+                      ? t(
+                          "Launch check: nothing to fix. Some of it is turned off in {{agents}}.",
+                          { agents: chosenOff.join(", ") },
+                        )
+                      : t(
+                          "Launch check: everything Agent HUD adds to your agents is in place.",
+                        )}
         </span>
         <button
           type="button"
           className="settings-link"
-          disabled={checking || checked}
+          disabled={pending || checking || checked}
           onClick={() =>
-            void Promise.all([launch.again(), found.recheck()]).finally(() =>
-              setChecked(true),
-            )
+            void perform(async () => {
+              await Promise.all([launch.again(), found.recheck()]);
+              setChecked(true);
+            })
           }
         >
           {checking
@@ -207,6 +216,7 @@ export function AgentsPage({
         {(id) => {
           const row = rows.find((one) => one.id === id);
           if (!row) return null;
+          const hookReview = items.find((item) => item.id === id)?.hookReview;
           const quota = brandQuota(snapshot, layout, row);
           const unsupported = row.supportedOnOs === false;
           return (
@@ -227,6 +237,7 @@ export function AgentsPage({
               {/* What Agent HUD can do with it, and what it added to it. */}
               {!unsupported && row.engines.length > 0 && (
                 <>
+                  {hookReview && <Notice tone="warning">{hookReview}</Notice>}
                   <BrandAbilities
                     t={t}
                     row={row}

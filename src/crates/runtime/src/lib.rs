@@ -1,6 +1,8 @@
 //! The application service shared by desktop, CLI and MCP transports.
 pub use agent_hud_core::StandardEvent;
 use agent_hud_core::{AccountProjection, AgentHudCore, SourceRoot};
+pub use agent_hud_platform::delivery::{restore_codex_sharing, stop_codex_sharing};
+pub use agent_hud_platform::set_page_consent;
 pub use agent_hud_platform::WebSignInDesk;
 use agent_hud_platform::{AccountService, FileChanges, NativePlatform};
 use serde_json::{json, Value};
@@ -32,6 +34,7 @@ pub use agent_hud_platform::client_executable;
 pub use agent_hud_platform::client_program;
 pub use agent_hud_platform::deepseek_plugin;
 pub use agent_hud_platform::delivery;
+pub use agent_hud_platform::desktop_integration_executable;
 pub use agent_hud_platform::gemini_accessibility;
 pub use agent_hud_platform::hooks;
 pub use agent_hud_platform::hud_tools;
@@ -276,7 +279,7 @@ impl Runtime {
     pub fn hooks_handle(&self) -> Arc<Mutex<hooks::Hooks>> {
         Arc::clone(&self.hooks)
     }
-    /// The native product host, never an RPC payload, supplies its approved fixed executable.
+    /// Only the native desktop host supplies the executable for client hooks.
     pub fn delegate_hook_owner(&mut self, canonical_executable: PathBuf) -> Result<(), String> {
         let context = hooks::InstallContext {
             home: self.platform.home_dir().to_owned(),
@@ -301,6 +304,12 @@ impl Runtime {
             }
         }
         Ok(())
+    }
+    /// Ask the client about hook approval without forcing a quota refresh.
+    pub fn check_hook_review(&self, recheck: bool) {
+        if let Some(accounts) = &self.accounts {
+            accounts.check_hook_review(recheck);
+        }
     }
     /// Whether the agent `id` is on: any of its clients' switches.
     pub fn agent_on(&self, id: &str) -> bool {
@@ -354,6 +363,28 @@ impl Runtime {
         self.log_reminders.remind(paths);
         let due = self.log_reminders.due(std::time::Instant::now());
         !due.is_empty() && self.core.remind_paths(due) > 0
+    }
+    /// Register the desktop page reader. AccountService owns scheduling.
+    pub fn set_page_reader(
+        &self,
+        reader: impl Fn(&str, &'static str, &dyn Fn() -> bool) -> Option<Value> + Send + Sync + 'static,
+    ) {
+        if let Some(accounts) = &self.accounts {
+            accounts.set_page_reader(reader);
+        }
+    }
+    /// Tray opt-in changed. Like an explicit refresh, recheck discovery.
+    /// Do not make an unrelated provider perform a user-requested read.
+    pub fn page_consent_changed(&mut self, id: &str) {
+        if self.discover_host {
+            self.core
+                .set_provider_discovery(self.platform.discover_providers());
+            self.core
+                .set_client_discovery(self.platform.discover_clients());
+            if let Some(accounts) = &self.accounts {
+                accounts.forget_page(id);
+            }
+        }
     }
     pub fn stop_accounts(&self) {
         if let Some(accounts) = &self.accounts {

@@ -13,6 +13,7 @@ mod claude_plugin;
 mod cli;
 mod client_cli;
 mod coordinator;
+mod custom_bridge_host;
 mod deepseek_plugin;
 mod demo;
 pub mod extension;
@@ -38,6 +39,12 @@ mod shell;
 mod system;
 mod tools;
 mod tray;
+#[cfg(target_os = "windows")]
+#[path = "usage_windows.rs"]
+mod usage;
+#[cfg(not(target_os = "windows"))]
+#[path = "usage_other.rs"]
+mod usage;
 mod web_sign_in;
 mod window_caption;
 mod window_events;
@@ -57,13 +64,23 @@ fn startup_mode(state: tauri::State<'_, AppState>) -> AppState {
 
 #[derive(Clone, Default)]
 pub struct HostOptions {
+    /// The program client integrations call back into for this launch.
     pub canonical_executable: Option<std::path::PathBuf>,
 }
+
+impl HostOptions {
+    fn desktop() -> Self {
+        Self {
+            canonical_executable: agent_hud_runtime::desktop_integration_executable(),
+        }
+    }
+}
+
 pub fn run_with_context(
     context: tauri::Context<tauri::Wry>,
     extension: Option<Arc<dyn extension::ProductExtension>>,
 ) {
-    run_with_options(context, extension, HostOptions::default())
+    run_with_options(context, extension, HostOptions::desktop())
 }
 pub fn run_with_options(
     mut context: tauri::Context<tauri::Wry>,
@@ -213,7 +230,7 @@ pub fn run_with_options(
             coordinator::prepare(app.handle());
             app.manage(activity::WindowActivity::default());
             activity::notify(app.handle(), "main");
-            let auto_configure = if app.state::<AppState>().demo {
+            if app.state::<AppState>().demo {
                 // The demo goes through the real Core, in a folder of its own.
                 let runtime =
                     agent_hud_runtime::Runtime::demo(demo_data.clone(), demo_script.take())?;
@@ -226,19 +243,18 @@ pub fn run_with_options(
                 )?;
                 demo::play(app.handle().clone(), &service);
                 app.manage(service);
-                false
             } else {
                 let mut runtime = Runtime::new_with_preferences(
                     None,
                     true,
                     legacy.as_ref().and_then(|v| v.get("settings")).cloned(),
                 )?;
+                usage::install(app.handle(), &runtime);
                 runtime.install_standard_plugins();
                 let auto_configure = runtime.auto_configure_integrations();
                 if auto_configure {
                     claude_plugin::repair_on_launch(app.handle());
                     deepseek_plugin::repair_on_launch(app.handle());
-                    mcp_clients::repair_on_launch(app.handle());
                 }
                 if let Some(path) = &options.canonical_executable {
                     if let Err(error) = runtime.delegate_hook_owner(path.clone()) {
@@ -262,9 +278,9 @@ pub fn run_with_options(
                     app.state::<system::System>().register_if_never_registered();
                 }
                 app.manage(service);
-                auto_configure
-            };
-            launch_check::run(app.handle(), auto_configure);
+            }
+            // Check active integrations once the service is ready.
+            launch_check::at_startup(app.handle());
             inspect::install(app.handle(), app.state::<AppState>().demo)?;
             app.manage(hud::HudWindows::default());
             app.manage(auxiliary::AuxiliaryWindows::default());
@@ -293,6 +309,7 @@ pub fn run_with_options(
                 api.prevent_exit();
             }
             if matches!(event, tauri::RunEvent::Exit) {
+                agent_hud_runtime::stop_codex_sharing();
                 coordinator::stop(app);
                 screens::shutdown(app);
                 inspect::shutdown(app);

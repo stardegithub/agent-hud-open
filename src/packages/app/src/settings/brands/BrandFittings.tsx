@@ -18,8 +18,7 @@ import { Notice } from "../SettingsPrimitives";
 /** Where the card is: the page's top points here. */
 export const FITTINGS = "brand-fittings";
 
-type Badge =
-  "ok" | "old" | "off" | "missing" | "removed" | "failed" | "cut" | "checking";
+type Badge = "ok" | "old" | "off" | "missing" | "failed" | "cut" | "checking";
 
 export function fittingName(t: Translate, fitting: string) {
   const names: Record<string, string> = {
@@ -101,7 +100,6 @@ export function BrandFittings({
     missing: t("Not installed"),
     old: t("Older version"),
     off: t("Turned off"),
-    removed: t("Removed"),
     failed: t("Could not be added"),
     cut: t("Not usable now"),
     checking: t("Checking…"),

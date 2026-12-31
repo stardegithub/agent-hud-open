@@ -43,7 +43,7 @@ Pure isolated fixtures cover these conversions and preserve the main Runtime's i
 
 ## Explicit hook ownership and native interaction
 
-The canonical product host must explicitly delegate its fixed executable before hook installation. `set_enabled` changes only owned client entries using pure provider formatters and safe I/O; shutdown stops the channel and observers without uninstalling user configuration. Pi/OpenCode observers publish lifecycle facts to the same coordinator. Antigravity native permissions use only already-running, verified loopback services, revalidate the exact pending permission before a once-only response, and report uncertain delivery instead of claiming success. DeepSeek's native web question observer remains pending. No adapter starts a client or performs a new login.
+On macOS and Windows, both the public and private desktop hosts use the running executable for client hooks and HUD tools. No installation directory or Windows registry entry is required. Demo mode leaves client settings unchanged. Linux source builds require [explicit setup](../../../docs/build-from-source.md).
 
 The desktop host delegates `canonical_executable` only to the configured installed copy. Windows releases use the fixed executable or the per-user NSIS destination in [Build from source](../../../docs/build-from-source.md). Verify listener status and real client events separately after deployment.
 

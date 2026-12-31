@@ -136,12 +136,7 @@ impl AgentHudCore {
         let scoped = super::families::listed(&self.own_lists, &ids, &logs, window, |log| {
             // Internal Project executors remain available by id and for usage,
             // but their original conversation is the root list entry.
-            let visible = params.get("grokProject").is_none_or(|scope| {
-                log.source != "cursor"
-                    || !self.hook_events.has_evidence("cursor", &log.id)
-                    || crate::projects::grok_visible(&presentation.session(log, None), scope)
-            });
-            visible
+            self.grok_log_visible(&presentation, log, &params)
                 && (!roots || parent.is_some() || !self.is_claude_project_worker(log))
                 && if let Some(parent) = parent {
                     log.live.parent_id.as_deref() == Some(parent)
@@ -169,11 +164,7 @@ impl AgentHudCore {
                     &existing,
                 )
                 .into_iter()
-                .filter(|row| {
-                    params
-                        .get("grokProject")
-                        .is_none_or(|scope| crate::projects::grok_visible(row, scope))
-                })
+                .filter(|row| super::grok_build::visible(row, &params))
                 .map(|row| self.protect_claude_project_extra(row))
                 .filter(|row| self.agent_on(row["source"].as_str().unwrap_or("")))
                 .collect::<Vec<_>>()
@@ -451,6 +442,13 @@ impl AgentHudCore {
                 .borrow_mut()
                 .retain(|path, _| listed.contains(path.as_path()));
         }
+        // Keep day totals chronological. Discovery orders the entire result before slicing.
+        if params["agentPrioritized"] == true {
+            rows.sort_by_cached_key(|(row, _, _)| !match row {
+                Row::Log(log) => self.agent_projects.contains(log.listed_folder().as_deref()),
+                Row::Extra(value) => self.agent_projects.matches(value),
+            });
+        }
         let items = rows
             .into_iter()
             .skip(offset)
@@ -488,6 +486,10 @@ impl AgentHudCore {
                     }
                     value
                 }
+            })
+            .map(|mut row| {
+                self.agent_projects.mark(&mut row);
+                row
             })
             .collect::<Vec<_>>();
         let next = offset.saturating_add(items.len());

@@ -465,6 +465,11 @@ fn rows_report_os_support_for_single_os_and_cross_platform_brands() {
         let gemini = find(&rows, "gemini");
         assert_eq!(gemini.supported_on_os, expected_supported);
         assert_eq!(gemini.only_os, expected_only);
+        for id in ["muse", "gemini-web"] {
+            let reader = find(&rows, id);
+            assert_eq!(reader.supported_on_os, os == Os::Windows, "{id} on {os:?}");
+            assert_eq!(reader.only_os, (os != Os::Windows).then_some("Windows"));
+        }
         for cross in [
             "claude",
             "codex",
@@ -485,4 +490,40 @@ fn rows_report_os_support_for_single_os_and_cross_platform_brands() {
     let alma_linux = find(&linux, "alma");
     assert!(!alma_linux.supported_on_os);
     assert_eq!(alma_linux.only_os, None);
+}
+
+#[test]
+fn codex_sharing_defaults_on_only_where_supported_and_respects_saved_choices() {
+    use agent_hud_agents::codex::brand::{AGENTS, SHARING};
+    use serde_json::json;
+    let read = |os, saved: Value| {
+        let context = Here {
+            os,
+            on: &|switch| switch_value(switch, &saved, os),
+            ..here(&[])
+        };
+        rows::rows(&context, &|_, _| true)
+            .into_iter()
+            .find(|r| r.id == "codex")
+            .unwrap()
+            .switches
+            .into_iter()
+            .find(|s| s.id == SHARING.id)
+            .map(|s| (s.on, s.launch_label.is_some()))
+    };
+    for os in [Os::MacOs, Os::Windows] {
+        let launcher = os == Os::Windows;
+        assert_eq!(read(os, Value::Null), Some((true, launcher)));
+        assert_eq!(read(os, json!({})), Some((true, launcher)));
+        for on in [false, true] {
+            assert_eq!(read(os, json!({(SHARING.id):on})), Some((on, launcher)));
+        }
+        assert!(!switch_value(&AGENTS, &Value::Null, os));
+    }
+    assert_eq!(read(Os::Linux, Value::Null), None);
+    assert!(!switch_value(
+        &SHARING,
+        &json!({(SHARING.id):true}),
+        Os::Linux
+    ));
 }

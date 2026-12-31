@@ -29,8 +29,10 @@ use std::{
 mod credentials;
 mod engine;
 mod homes;
+mod hook_reviews;
 mod host;
 pub(crate) mod http;
+pub(crate) mod page;
 mod projection;
 mod restart_copy;
 mod schedule;
@@ -46,12 +48,14 @@ use worker::run;
 
 #[derive(Clone)]
 pub(super) struct AccountContext {
+    page_reader: Arc<std::sync::OnceLock<PageReader>>,
     pub home: PathBuf,
     pub data_dir: PathBuf,
     pub env: HashMap<String, String>,
     pub account_homes: HashMap<String, Vec<PathBuf>>,
     pub http: Client,
     pub children: Arc<Mutex<Vec<Weak<Mutex<Child>>>>>,
+    hook_reviews: Arc<Mutex<hook_reviews::Reports>>,
     pub cancelled: Arc<AtomicBool>,
     pub copilot_consent: Arc<AtomicBool>,
     pub grok_bot_consent: Arc<AtomicBool>,
@@ -77,6 +81,7 @@ pub(super) struct AccountContext {
 }
 use agent_hud_agents::account::Reading as AccountReading;
 
+type PageReader = Box<dyn Fn(&str, &'static str, &dyn Fn() -> bool) -> Option<Value> + Send + Sync>;
 type Waker = Arc<dyn Fn() + Send + Sync>;
 use agent_hud_agents as agents;
 use agents::account::Provider;
@@ -138,6 +143,10 @@ struct Control {
     waker: Option<Waker>,
 }
 struct Shared {
+    #[cfg(test)]
+    before_publish: std::sync::OnceLock<Waker>,
+    #[cfg(test)]
+    before_save: std::sync::OnceLock<Waker>,
     state: Mutex<Control>,
     wake: Condvar,
 }
@@ -198,12 +207,14 @@ impl AccountService {
             })
             .collect();
         let context = AccountContext {
+            page_reader: Arc::default(),
             home,
             data_dir,
             env: std::env::vars().collect(),
             account_homes: HashMap::new(),
             http,
             children: Arc::new(Mutex::new(Vec::new())),
+            hook_reviews: Default::default(),
             cancelled: Arc::new(AtomicBool::new(false)),
             copilot_consent: Arc::new(AtomicBool::new(false)),
             grok_bot_consent: Arc::new(AtomicBool::new(false)),
@@ -217,6 +228,10 @@ impl AccountService {
             occasion: Default::default(),
         };
         let shared = Arc::new(Shared {
+            #[cfg(test)]
+            before_publish: Default::default(),
+            #[cfg(test)]
+            before_save: Default::default(),
             state: Mutex::new(Control {
                 stopped: false,
                 force: HashSet::new(),
@@ -247,6 +262,29 @@ impl AccountService {
             readers,
         })
     }
+    pub fn set_page_reader(
+        &self,
+        reader: impl Fn(&str, &'static str, &dyn Fn() -> bool) -> Option<Value> + Send + Sync + 'static,
+    ) {
+        let _ = self.context.page_reader.set(Box::new(reader));
+    }
+    /// Called under CollectionGate when the user changes page consent.
+    /// Never resurrect a previous sign-in via the restart cache.
+    pub fn forget_page(&self, id: &str) {
+        let copy = {
+            let mut state = self
+                .shared
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            state.enabled.remove(id);
+            state.asked.remove(id);
+            state.force.remove(id);
+            state.entries.remove(id);
+            restart_copy::copy(&state.entries, &state.account_homes)
+        };
+        restart_copy::save(&self.context.data_dir, &copy);
+    }
     pub fn set_waker(&self, waker: Waker) {
         self.shared
             .state
@@ -256,7 +294,6 @@ impl AccountService {
     }
     pub fn stop(&self) {
         self.context.cancelled.store(true, Ordering::Release);
-        let mut copy = None;
         {
             let mut state = self
                 .shared
@@ -265,13 +302,13 @@ impl AccountService {
                 .unwrap_or_else(PoisonError::into_inner);
             // The next launch starts from what the app shows now.
             if !state.stopped {
-                copy = Some(restart_copy::copy(&state.entries, &state.account_homes));
+                // Shutdown cannot wait for the collection gate. Finish the final
+                // write under the state lock so forget_page cannot clear it first.
+                let copy = restart_copy::copy(&state.entries, &state.account_homes);
+                restart_copy::save(&self.context.data_dir, &copy);
             }
             state.stopped = true;
             self.shared.wake.notify_all();
-        }
-        if let Some(copy) = copy {
-            restart_copy::save(&self.context.data_dir, &copy);
         }
         let children = self
             .context

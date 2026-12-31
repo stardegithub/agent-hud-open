@@ -187,9 +187,9 @@ fn grok_build_live_round_trip() {
             let (message, marker) = &sent[received];
             let replies = world
                 .messaging
-                .call(&call("get_replies", json!({"id":message})), &host, now)
+                .call(&call("get_message", json!({"id":message})), &host, now)
                 .unwrap();
-            let reply = &replies["messages"][0];
+            let reply = &replies["reply"];
             if reply["state"] == "replied" {
                 assert!(reply["replies"][0]["text"]
                     .as_str()
@@ -197,9 +197,9 @@ fn grok_build_live_round_trip() {
                 assert!(reply["replies"][0]["from"]["sessionId"] == id);
                 let again = world
                     .messaging
-                    .call(&call("get_replies", json!({"id":message})), &host, now)
+                    .call(&call("get_message", json!({"id":message})), &host, now)
                     .unwrap();
-                assert_eq!(again["messages"][0]["state"], "read");
+                assert_eq!(again["reply"]["state"], "read");
                 println!("Grok Build reply matched");
                 received += 1;
                 if received == sent.len() {
@@ -241,7 +241,7 @@ fn grok_build_live_round_trip() {
                 if sent.is_empty() { "idle" } else { "running" }
             );
             assert!(
-                target["reachable"] == true,
+                target["delivery"]["status"] == "available",
                 "selected conversation unavailable"
             );
             let result = world
